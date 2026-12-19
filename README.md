@@ -53,14 +53,15 @@ Ohne DB-Schlüssel antwortet er nur „nicht eingerichtet“, die App funktionie
 
 ## Verspätungsgründe der DB (optional, kostenlos)
 
-Die Gründe kommen aus der offiziellen **Timetables-API** der Deutschen Bahn (CC BY 4.0).
+Die Gründe kommen aus der offiziellen **OpenBoards-API** der Deutschen Bahn (CC BY 4.0).
+Sie löst die frühere Timetables-API ab, die laut DB etwa Mitte 2027 abgeschaltet wird.
 Der Schlüssel liegt als Geheimnis in Cloudflare und ist im Browser nie sichtbar.
 
 1. Auf https://developers.deutschebahn.com ein kostenloses Konto anlegen.
 2. Unter **Anwendungen** eine neue Anwendung erstellen (Name z. B. „Train-Radar“).
    **Client ID** und **API Key** notieren.
-3. Im API-Katalog **Timetables** öffnen, **Abonnieren** und die Anwendung auswählen
-   (kostenloser Plan, 60 Abfragen pro Minute).
+3. Im API-Katalog **OpenBoards** öffnen (nicht „Timetables“), **Abonnieren** und die Anwendung
+   auswählen (kostenloser Plan „Free“, 10 Abfragen pro Sekunde).
 4. In Cloudflare: **Workers & Pages → train-radar → Einstellungen → Variablen und Geheimnisse →
    Hinzufügen**, Typ **Secret**:
    - `DB_CLIENT_ID` = Client ID
@@ -68,8 +69,8 @@ Der Schlüssel liegt als Geheimnis in Cloudflare und ist im Browser nie sichtbar
    Speichern und bereitstellen.
 5. App neu laden. Unter Ebenen → „Über die Daten“ steht dann „eingerichtet und aktiv“.
 
-Pro geöffnetem Zug fragt der Worker den nächsten Halt ab: den Fahrplan der Stunde (wird 30 Minuten
-gemerkt) und die Änderungen (höchstens einmal pro Minute und Bahnhof).
+Pro geöffnetem Zug fragt der Worker die Abfahrtstafel (bei Endhalten die Ankunftstafel) des nächsten
+Halts für etwa 95 Minuten ab. Dieselbe Tafel wird höchstens alle 45 Sekunden neu geladen.
 
 ## Was nicht geht: Baureihe des Zuges
 
@@ -101,7 +102,7 @@ Die App startet dann ohne Browserleiste, hat ein eigenes Symbol und öffnet sich
 
 Änderung auf GitHub speichern → Cloudflare baut automatisch neu.
 Damit installierte Apps „Neue Version verfügbar“ anzeigen, in `sw.js` die `VERSION`
-hochzählen (z. B. `1.3.0` → `1.3.1`).
+hochzählen (z. B. `1.4.0` → `1.4.1`).
 
 ## Datenquellen und Lizenzen
 
@@ -112,8 +113,7 @@ hochzählen (z. B. `1.3.0` → `1.3.1`).
 - RIL100-Kürzel (`ril100.json`): Stationsdaten der DB Station&Service AG, CC BY 4.0,
   aufbereitet von [Travel::Status::DE::IRIS](https://github.com/derf/Travel-Status-DE-IRIS)
 - Kartenbibliothek: [Leaflet](https://leafletjs.com/) (BSD-2-Clause), geladen von cdnjs
-- Verspätungsgründe, Störungs- und Zughinweise (optional): Deutsche Bahn, Timetables API, CC BY 4.0.
-  Texte der Meldungscodes nach [Travel::Status::DE::IRIS](https://github.com/derf/Travel-Status-DE-IRIS)
+- Verspätungsgründe, Störungs- und Zughinweise (optional): Deutsche Bahn, OpenBoards API, CC BY 4.0.
 - Details und Wagenreihung: Links zu [bahn.expert](https://bahn.expert/) (unabhängiges Projekt)
 
 Gleisblick ist kein Angebot der Deutschen Bahn.

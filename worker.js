@@ -7,29 +7,33 @@
  * /api/db/zug   → Verspätungsgründe, Hinweise und Störungen der DB für einen Zug an einem Halt
  *                 ?eva=8000105&t=<geplante Zeit, ms>&nr=593&kat=ICE&linie=
  *
- * Datenquelle: DB Timetables API (DB API Marketplace), Lizenz CC BY 4.0.
+ * Datenquelle: DB OpenBoards API (DB API Marketplace), löst die Timetables API ab.
  * Die Zugangsdaten liegen als Secrets in Cloudflare (DB_CLIENT_ID, DB_API_KEY)
  * und gelangen nie in den Browser.
+ *
+ * Aufbau der Antwort (laut OpenAPI-Beschreibung, Version 1.0.x):
+ *   departures[] / arrivals[]  je Halt eines Zuges, mit time, timeSchedule, cancelled, additional,
+ *                              messages[] (Nummern), journeyInfo{…, messages[]}, transport{…, via[]}, platform{name}
+ *   messages{ risCauseCodes[], risQualityDeviations[], notes[], disruptions[], attributes[] }
+ *                              je Eintrag messageID + descriptions[{language, text}]
+ *   stopPlaces[]               Haltestellen (für Namen der Via-Halte)
  */
 
-const DB_BASE = 'https://apis.deutschebahn.com/db-api-marketplace/apis/timetables/v1';
-const PLAN_TTL = 30 * 60e3;   // Fahrplan einer Stunde ändert sich kaum
-const FCHG_TTL = 60e3;        // Änderungen: höchstens einmal pro Minute und Bahnhof abrufen
-const mem = new Map();        // Zwischenspeicher dieser Worker-Instanz (rohe XML-Antworten)
-const planMemo = new Map();   // bereits gelesene Fahrpläne
+const DB_BASE = 'https://apis.deutschebahn.com/db-api-marketplace/apis/open-boards/v1';
+const BUCKET = 10 * 60e3;       // Zeitfenster werden auf 10 Minuten gerastert, damit sich Abrufe teilen lassen
+const TTL = 45e3;               // dieselbe Tafel höchstens alle 45 s neu abrufen
+const mem = new Map();          // Zwischenspeicher dieser Worker-Instanz
+const inflight = new Map();     // laufende Abrufe (gleichzeitige Anfragen teilen sich einen)
 
-/* Meldungscodes der DB (Timetables/IRIS) → Text.
-   Zusammengestellt nach Travel::Status::DE::IRIS (derf), dort aus DB-Unterlagen. */
+/* Rückfall: Texte zu den Gründen, falls die DB nur eine Nummer ohne Text liefert. */
 const TEXT = {
   2: 'Polizeieinsatz', 3: 'Feuerwehreinsatz auf der Strecke', 4: 'Kurzfristiger Personalausfall',
   5: 'Ärztliche Versorgung eines Fahrgastes', 6: 'Betätigen der Notbremse', 7: 'Unbefugte Personen auf der Strecke',
   8: 'Notarzteinsatz auf der Strecke', 9: 'Streikauswirkungen', 10: 'Tiere auf der Strecke', 11: 'Unwetter',
-  12: 'Warten auf ein verspätetes Schiff', 13: 'Pass- und Zollkontrolle', 14: 'Defekt am Bahnhof',
-  15: 'Beeinträchtigung durch Vandalismus', 16: 'Entschärfung einer Fliegerbombe', 17: 'Beschädigung einer Brücke',
-  18: 'Umgestürzter Baum auf der Strecke', 19: 'Unfall an einem Bahnübergang', 20: 'Tiere im Gleis',
-  21: 'Warten auf Anschlussreisende', 22: 'Witterungsbedingte Beeinträchtigungen', 23: 'Betriebsstabilisierung',
-  24: 'Verspätung im Ausland', 25: 'Bereitstellung weiterer Wagen', 26: 'Abhängen von Wagen',
-  27: 'Technische Störung am Bus', 28: 'Gegenstände auf der Strecke', 29: 'Ersatzverkehr mit Bus ist eingerichtet',
+  14: 'Defekt am Bahnhof', 15: 'Beeinträchtigung durch Vandalismus', 16: 'Entschärfung einer Fliegerbombe',
+  17: 'Beschädigung einer Brücke', 18: 'Umgestürzter Baum auf der Strecke', 19: 'Unfall an einem Bahnübergang',
+  20: 'Tiere im Gleis', 21: 'Warten auf Anschlussreisende', 22: 'Witterungsbedingte Beeinträchtigungen',
+  23: 'Betriebsstabilisierung', 24: 'Verspätung im Ausland', 28: 'Gegenstände auf der Strecke',
   30: 'Personalausfall im Stellwerk', 31: 'Bauarbeiten', 32: 'Längere Haltezeit am Bahnhof',
   33: 'Defekt an der Oberleitung', 34: 'Defekt an einem Signal', 35: 'Streckensperrung',
   36: 'Technische Störung am Zug', 37: 'Kurzfristiger Fahrzeugausfall', 38: 'Defekt an der Strecke',
@@ -39,24 +43,11 @@ const TEXT = {
   47: 'Verspätete Bereitstellung', 48: 'Verspätung aus vorheriger Fahrt', 49: 'Kurzfristiger Personalausfall',
   50: 'Kurzfristige Erkrankung von Personal', 51: 'Verspätetes Personal aus vorheriger Fahrt', 52: 'Streik',
   53: 'Unwetterauswirkungen', 54: 'Verfügbarkeit der Gleise derzeit eingeschränkt',
-  55: 'Technischer Defekt an einem anderen Zug', 56: 'Laden der Antriebsbatterie', 57: 'Zusätzlicher Halt',
-  58: 'Umleitung', 59: 'Schnee und Eis', 60: 'Witterungsbedingt verminderte Geschwindigkeit', 61: 'Defekte Tür',
-  62: 'Behobener Defekt am Zug', 63: 'Technische Untersuchung am Zug', 64: 'Defekt an einer Weiche',
-  65: 'Erdrutsch', 66: 'Hochwasser', 67: 'Behördliche Maßnahme', 68: 'Hohes Fahrgastaufkommen',
-  69: 'Zug verkehrt mit verminderter Geschwindigkeit', 70: 'WLAN nicht verfügbar', 71: 'Eingeschränktes WLAN',
-  72: 'Info/Entertainment nicht verfügbar', 73: 'Heute: Mehrzweckabteil vorne', 74: 'Heute: Mehrzweckabteil hinten',
-  75: 'Heute: 1. Klasse vorne', 76: 'Heute: 1. Klasse hinten', 77: '1. Klasse fehlt',
-  78: 'Ersatzverkehr mit Bus ist eingerichtet', 79: 'Mehrzweckabteil fehlt', 80: 'Abweichende Wagenreihung',
-  81: 'Fahrzeugtausch', 82: 'Mehrere Wagen fehlen', 83: 'Heute ohne fahrzeuggebundene Einstiegshilfe',
-  84: 'Zug verkehrt richtig gereiht', 85: 'Ein Wagen fehlt', 86: 'Gesamter Zug ohne Reservierung',
-  87: 'Einzelne Wagen ohne Reservierung', 88: 'Keine Qualitätsmängel', 89: 'Reservierungen sind wieder vorhanden',
-  90: 'Kein gastronomisches Angebot', 91: 'Fahrradmitnahme nicht möglich',
-  92: 'Fahrradmitnahme kann nicht garantiert werden', 93: 'Behindertengerechte Einrichtung fehlt',
-  94: 'Ersatzbewirtschaftung', 95: 'Universaltoilette fehlt', 96: 'Zustieg kann nicht garantiert werden',
-  97: 'Hohe Auslastung', 98: 'Sonstige Qualitätsmängel', 99: 'Verzögerungen im Betriebsablauf'
+  55: 'Technischer Defekt an einem anderen Zug', 57: 'Zusätzlicher Halt', 58: 'Umleitung', 59: 'Schnee und Eis',
+  60: 'Witterungsbedingt verminderte Geschwindigkeit', 61: 'Defekte Tür', 63: 'Technische Untersuchung am Zug',
+  64: 'Defekt an einer Weiche', 65: 'Erdrutsch', 66: 'Hochwasser', 67: 'Behördliche Maßnahme',
+  68: 'Hohes Fahrgastaufkommen', 69: 'Zug verkehrt mit verminderter Geschwindigkeit', 99: 'Verzögerungen im Betriebsablauf'
 };
-// Eine neuere Meldung hebt ältere auf (z. B. „richtig gereiht“ nach „abweichende Wagenreihung“)
-const RESOLVES = { 84: [80, 81, 82, 85], 89: [86, 87], 62: [36, 61, 63] };
 
 export default {
   async fetch(request, env, ctx) {
@@ -69,11 +60,11 @@ export default {
       return json({ error: 'Nicht erlaubt' }, 403);
     }
     const hasKey = !!(env.DB_CLIENT_ID && env.DB_API_KEY);
-    if (url.pathname === '/api/status') return json({ db: hasKey, v: 1 });
+    if (url.pathname === '/api/status') return json({ db: hasKey, v: 2, api: 'openboards' });
     if (url.pathname === '/api/db/zug') {
       if (!hasKey) return json({ error: 'Kein DB-API-Schlüssel hinterlegt' }, 501);
       try {
-        return json(await zugInfo(url.searchParams, env, ctx), 200, 30);
+        return json(await zugInfo(url.searchParams, env), 200, 30);
       } catch (e) {
         const status = e.status || 502;
         return json({ error: e.message || 'Fehler', upstream: e.upstream || null }, status);
@@ -99,7 +90,7 @@ function json(obj, status = 200, maxAge = 0) {
 
 function bad(msg) { const e = new Error(msg); e.status = 400; return e; }
 
-async function zugInfo(q, env, ctx) {
+async function zugInfo(q, env) {
   const eva = q.get('eva') || '';
   const t = Number(q.get('t'));
   const nr = (q.get('nr') || '').trim();
@@ -112,200 +103,161 @@ async function zugInfo(q, env, ctx) {
   if (linie && !/^[A-Z0-9]{1,6}$/.test(linie)) throw bad('linie ungültig');
   if (!nr && !linie && !kat) throw bad('nr, linie oder kat angeben');
 
-  const want = berlinMinutes(t);
-  const hours = [0, -1, 1].map(o => berlinParts(t + o * 3600e3));
-  let station = '', found = null;
-  for (const h of hours) {
-    const plan = await getPlan('plan/' + eva + '/' + h.date + '/' + h.hour, env, ctx);
-    if (plan.station) station = plan.station;
-    found = pick(plan.list, { nr, kat, linie, want });
-    if (found) break;
+  let station = '';
+  for (const dir of ['departures', 'arrivals']) {   // Endhalte haben keine Abfahrt, Starthalte keine Ankunft
+    const board = await getBoard(dir, eva, t, env);
+    if (!station) station = stopName(board, eva);
+    const hit = pick(board[dir] || [], { nr, kat, linie, t });
+    if (hit) return { ok: true, gefunden: true, station, eva, ...describe(hit, dir, board) };
   }
-  if (!found) return { ok: true, gefunden: false, station, eva };
-
-  // Die Änderungsliste großer Bahnhöfe ist lang: nur den einen Zug herauslösen (spart Rechenzeit)
-  const chgXml = await cached('fchg/' + eva, FCHG_TTL, env, ctx);
-  const c = findS(chgXml, found.id);
-  return { ok: true, gefunden: true, station: station || stationOf(chgXml), eva, ...describe(found, c) };
+  return { ok: true, gefunden: false, station, eva };
 }
 
-function pick(list, { nr, kat, linie, want }) {
-  let best = null, bd = 1e9;
-  for (const s of list) {
-    if (!s.tl) continue;
-    const times = [s.ar && s.ar.pt, s.dp && s.dp.pt].filter(Boolean).map(irisMinutes);
-    if (!times.length) continue;
-    const d = Math.min(...times.map(x => Math.abs(x - want)));
-    if (d > 3) continue;
+/* ---------- Zuordnung des Zuges ---------- */
+function numOf(d) {
+  const tr = d.transport || {}, ji = d.journeyInfo || {};
+  const n = tr.journeyNumber ?? ji.headerJourneyNumber;
+  if (n != null) return String(n);
+  const m = /(\d{1,6})\s*$/.exec(tr.journeyDescription || '');
+  return m ? m[1] : '';
+}
+function lineOf(d) { return String(((d.transport || {}).line || {}).name || '').toUpperCase().replace(/\s+/g, ''); }
+function catOf(d) { return String((d.transport || {}).category || '').toUpperCase(); }
+
+function pick(list, { nr, kat, linie, t }) {
+  let best = null, bd = 1e12;
+  for (const d of list) {
+    const ts = Date.parse(d.timeSchedule || d.time || '');
+    const dist = Number.isFinite(ts) ? Math.abs(ts - t) : 0;
+    if (dist > 4 * 60e3) continue;
     let ok;
-    if (nr) ok = s.tl.n === nr;
+    if (nr) ok = numOf(d) === nr;
     else {
-      const l = ((s.ar && s.ar.l) || (s.dp && s.dp.l) || '').toUpperCase();
-      const c = (s.tl.c || '').toUpperCase();
+      const l = lineOf(d), c = catOf(d);
       ok = (!kat || c === kat) && (!linie || l === linie || c + l === linie);
     }
-    if (ok && d < bd) { best = s; bd = d; }
+    if (ok && dist < bd) { best = d; bd = dist; }
   }
   return best;
 }
 
-function describe(p, c) {
-  const msgs = [];
-  for (const m of [...p.m, ...(c ? c.m : [])]) msgs.push(m);
-  const seen = new Set(), gruende = [], hinweise = [], stoerungen = [];
-  // neueste zuerst
-  msgs.sort((a, b) => (b.ts || '').localeCompare(a.ts || ''));
-  const resolved = new Set();
-  for (const m of msgs) {
-    const code = Number(m.c);
-    const key = (m.t || '') + '|' + (m.c || m.cat || m.id);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if ((m.t === 'd' || m.t === 'q') && code > 1 && code < 100 && TEXT[code]) {
-      if (resolved.has(code)) continue;
-      for (const r of RESOLVES[code] || []) resolved.add(r);
-      (m.t === 'd' ? gruende : hinweise).push({ code, text: TEXT[code], zeit: hhmm(m.ts) });
-    } else if (m.t === 'h' && m.cat) {
-      stoerungen.push({ text: m.cat, zeit: hhmm(m.ts), von: hhmm(m.from), bis: hhmm(m.to) });
-    }
+/* ---------- Aufbereitung ---------- */
+function pickText(descs, field) {
+  if (!Array.isArray(descs) || !descs.length) return '';
+  const de = descs.find(x => x && /^de/i.test(x.language || '')) || descs[0];
+  return String((de && (de[field] || (field === 'textShort' ? de.text : de.textShort) || de.text)) || '').trim();
+}
+
+function describe(d, dir, board) {
+  const ids = new Set([...(d.messages || []), ...((d.journeyInfo || {}).messages || [])].map(String));
+  const M = board.messages || {};
+  const mine = (arr) => (Array.isArray(arr) ? arr : []).filter(m => m && ids.has(String(m.messageID)));
+  const gruende = [], hinweise = [], stoerungen = [], seen = new Set();
+  const add = (list, o) => { const k = o.text.toLowerCase(); if (o.text && !seen.has(k)) { seen.add(k); list.push(o); } };
+
+  for (const m of mine(M.risCauseCodes)) {
+    let text = pickText(m.descriptions, 'text');
+    const code = Number(m.code);
+    if (!text && TEXT[code]) text = TEXT[code];
+    add(gruende, { code: Number.isFinite(code) ? code : 0, text, zeit: '' });
   }
-  const ar = merge(p.ar, c && c.ar), dp = merge(p.dp, c && c.dp);
-  const ausfall = (ar && ar.cs === 'c') || (dp && dp.cs === 'c');
-  // Geänderter Laufweg (Umleitung): Halte, die neu hinzukommen oder wegfallen
-  let umleitung = null;
-  const diff = (plan, ist) => {
-    if (!ist || ist === plan) return null;
-    const a = (plan || '').split('|').filter(Boolean), b = ist.split('|').filter(Boolean);
-    const neu = b.filter(x => !a.includes(x)), weg = a.filter(x => !b.includes(x));
-    return neu.length || weg.length ? { neu, weg } : null;
-  };
-  const u1 = ar && diff(ar.ppth, ar.cpth), u2 = dp && diff(dp.ppth, dp.cpth);
-  if (u1 || u2) umleitung = { neu: [...(u1 ? u1.neu : []), ...(u2 ? u2.neu : [])], weg: [...(u1 ? u1.weg : []), ...(u2 ? u2.weg : [])] };
-  const zeiten = x => x ? { plan: hhmm(x.pt), ist: hhmm(x.ct || x.pt), gleis: x.cp || x.pp || '', plangleis: x.pp || '' } : null;
+  for (const m of mine(M.risQualityDeviations)) add(hinweise, { code: Number(m.code) || 0, text: pickText(m.descriptions, 'text'), zeit: '' });
+  for (const m of mine(M.notes)) add(hinweise, { code: 0, text: pickText(m.descriptions, 'textShort'), zeit: '' });
+  for (const m of mine(M.disruptions)) {
+    const de = (m.descriptions || []).find(x => x && /^de/i.test(x.language || '')) || (m.descriptions || [])[0] || {};
+    add(stoerungen, { text: String(de.textShort || de.text || '').trim(), zeit: '', von: '', bis: '' });
+  }
+
+  // Geänderter Laufweg: Via-Halte, die neu hinzukommen oder wegfallen
+  const via = ((d.transport || {}).via) || [];
+  const neu = [], weg = [];
+  for (const v of via) {
+    const nm = stopName(board, v.evaNumber);
+    if (!nm) continue;
+    if (v.additional && !v.cancelled) neu.push(nm); else if (v.cancelled && !v.additional) weg.push(nm);
+  }
+  const ji = d.journeyInfo || {};
+  const ausfall = !!(d.cancelled || ji.journeyCancelled);
+  const zeiten = () => ({
+    plan: hhmm(d.timeSchedule), ist: hhmm(d.time || d.timeSchedule),
+    gleis: (d.platform || {}).name || (d.platformSchedule || {}).name || '', plangleis: (d.platformSchedule || {}).name || ''
+  });
+  const z = zeiten();
   return {
-    zug: { kat: p.tl.c || '', nr: p.tl.n || '', linie: (p.ar && p.ar.l) || (p.dp && p.dp.l) || '' },
-    an: zeiten(ar), ab: zeiten(dp), ausfall: !!ausfall,
-    gruende: gruende.slice(0, 5), hinweise: hinweise.slice(0, 6), stoerungen: stoerungen.slice(0, 4), umleitung,
-    quelle: 'Deutsche Bahn, Timetables API (CC BY 4.0)'
+    zug: { kat: (d.transport || {}).category || '', nr: numOf(d), linie: ((d.transport || {}).line || {}).name || '' },
+    an: dir === 'arrivals' ? z : null, ab: dir === 'departures' ? z : null, ausfall,
+    gruende: gruende.slice(0, 5), hinweise: hinweise.slice(0, 6), stoerungen: stoerungen.slice(0, 4),
+    umleitung: neu.length || weg.length ? { neu, weg } : null,
+    quelle: 'Deutsche Bahn, OpenBoards API (CC BY 4.0)'
   };
 }
 
-function merge(a, b) { return a || b ? Object.assign({}, a || {}, b || {}) : null; }
-
-async function getPlan(path, env, ctx) {
-  const xml = await cached(path, PLAN_TTL, env, ctx);
-  let p = planMemo.get(path);
-  if (!p || p.xml !== xml) {
-    p = { xml, val: parseTimetable(xml) };
-    planMemo.set(path, p);
-    if (planMemo.size > 120) planMemo.delete(planMemo.keys().next().value);
-  }
-  return p.val;
+/* Name einer Haltestelle aus dem Block stopPlaces (Aufbau tolerant gelesen) */
+function stopName(board, eva) {
+  const list = board && board.stopPlaces;
+  if (!Array.isArray(list) || eva == null) return '';
+  const sp = list.find(x => x && String(x.evaNumber) === String(eva));
+  return sp ? firstName(sp, 0) : '';
 }
-
-function stationOf(xml) {
-  const head = xml.match(/<timetable\b([^>]*)>/);
-  return head ? (attrs(head[1]).station || '') : '';
-}
-
-function findS(xml, id) {
-  let i = xml.indexOf('id="' + id + '"');
-  if (i < 0) i = xml.indexOf("id='" + id + "'");
-  if (i < 0) return null;
-  const st = xml.lastIndexOf('<s ', i);
-  if (st < 0 || xml.lastIndexOf('>', i) > st) return null;
-  const gt = xml.indexOf('>', i);
-  if (gt < 0) return null;
-  let end;
-  if (xml[gt - 1] === '/') end = gt + 1;
-  else {
-    const close = xml.indexOf('</s>', gt);
-    if (close < 0) return null;
-    end = close + 4;
+function firstName(o, depth) {
+  if (!o || depth > 3) return '';
+  if (typeof o === 'string') return '';
+  if (Array.isArray(o)) {
+    const de = o.find(x => x && /^de/i.test(x.language || '')) || o[0];
+    return firstName(de, depth + 1);
   }
-  return parseTimetable(xml.slice(st, end)).list[0] || null;
+  for (const k of ['name', 'text', 'longName', 'shortName']) if (typeof o[k] === 'string' && o[k]) return o[k];
+  for (const k of Object.keys(o)) {
+    if (/name/i.test(k)) { const r = firstName(o[k], depth + 1); if (r) return r; }
+  }
+  return '';
 }
 
 /* ---------- Abruf mit Zwischenspeicher ---------- */
-async function cached(path, ttl, env, ctx) {
+async function getBoard(dir, eva, t, env) {
+  const start = Math.floor((t - 20 * 60e3) / BUCKET) * BUCKET;
+  const key = dir + '|' + eva + '|' + start;
   const now = Date.now();
-  const hit = mem.get(path);  // liefert den rohen XML-Text
-  if (hit && now - hit.at < ttl) return hit.xml;
-  const ckey = new Request('https://cache.train-radar.invalid/' + path);
-  let xml = null;
-  try {
-    const r = await caches.default.match(ckey);
-    if (r) xml = await r.text();
-  } catch (e) { /* Cache API nicht verfügbar */ }
-  if (xml == null) {
-    const r = await fetch(DB_BASE + '/' + path, {
-      headers: { 'DB-Client-Id': env.DB_CLIENT_ID, 'DB-Api-Key': env.DB_API_KEY, Accept: 'application/xml' }
+  const hit = mem.get(key);
+  if (hit && now - hit.at < TTL) return hit.data;
+  if (inflight.has(key)) return inflight.get(key);
+  const p = (async () => {
+    const body = {
+      stopPlaceOrStation: { evaNumbers: [eva] },
+      timeWindow: { timeStart: new Date(start).toISOString(), timeEnd: new Date(start + 95 * 60e3).toISOString() },
+      maxViaStops: 12,
+      maxEntriesPerTransportType: 100,
+      languages: ['deu']
+    };
+    const r = await fetch(DB_BASE + '/' + dir, {
+      method: 'POST',
+      headers: {
+        'DB-Client-Id': env.DB_CLIENT_ID, 'DB-Api-Key': env.DB_API_KEY,
+        'Content-Type': 'application/json', Accept: 'application/vnd.de.db.ris+json'
+      },
+      body: JSON.stringify(body)
     });
-    if (r.status === 404 || r.status === 410) xml = '<timetable/>';
-    else if (!r.ok) {
-      const e = new Error(r.status === 401 || r.status === 403 ? 'DB-API-Schlüssel abgelehnt' : r.status === 429 ? 'DB-API: zu viele Anfragen' : 'DB-API antwortet nicht');
+    if (r.status === 404 || r.status === 410) return {};      // Halt unbekannt oder keine Fahrten
+    if (!r.ok) {
+      if (hit) return hit.data;                                // lieber etwas ältere Daten als nichts
+      const e = new Error(r.status === 401 || r.status === 403 ? 'DB-API: Schlüssel oder OpenBoards-Abo fehlt'
+        : r.status === 429 ? 'DB-API: zu viele Anfragen' : 'DB-API antwortet nicht (' + r.status + ')');
       e.status = 502; e.upstream = r.status;
-      if (hit) return hit.xml; // lieber etwas ältere Daten als nichts
       throw e;
-    } else xml = await r.text();
-    try {
-      ctx.waitUntil(caches.default.put(ckey, new Response(xml, { headers: { 'Cache-Control': 'max-age=' + Math.round(ttl / 1000) } })));
-    } catch (e) { /* egal */ }
-  }
-  mem.delete(path);
-  mem.set(path, { at: now, xml });
-  if (mem.size > 80) mem.delete(mem.keys().next().value);
-  return xml;
-}
-
-/* ---------- XML (einfach gehalten, die DB-Antworten sind flach) ---------- */
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-function decodeEnt(s) {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) =>
-    e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : (ENT[e] ?? m));
-}
-function attrs(s) {
-  const o = {};
-  s.replace(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (_, k, v1, v2) => { o[k] = decodeEnt(v1 ?? v2 ?? ''); return ''; });
-  return o;
-}
-function parseTimetable(xml) {
-  const head = xml.match(/<timetable\b([^>]*)>/);
-  const station = head ? (attrs(head[1]).station || '') : '';
-  const list = [];
-  const re = /<s\s([^>]*?)(\/>|>([\s\S]*?)<\/s>)/g;
-  let m;
-  while ((m = re.exec(xml))) {
-    const s = Object.assign(attrs(m[1]), { m: [] });
-    const body = (m[3] || '').replace(/<ref\b[\s\S]*?<\/ref>/g, '');
-    const tre = /<(tl|ar|dp|m)\s([^>]*?)\/?>/g;
-    let x;
-    while ((x = tre.exec(body))) {
-      const a = attrs(x[2]);
-      if (x[1] === 'm') s.m.push(a);
-      else if (!s[x[1]]) s[x[1]] = a;
     }
-    list.push(s);
-  }
-  return { station, list };
+    const data = await r.json();
+    mem.delete(key);
+    mem.set(key, { at: Date.now(), data });
+    if (mem.size > 24) mem.delete(mem.keys().next().value);
+    return data;
+  })();
+  inflight.set(key, p);
+  try { return await p; } finally { inflight.delete(key); }
 }
 
-/* ---------- Zeit (DB rechnet in deutscher Ortszeit, Format JJMMTTHHMM) ---------- */
-const FMT = new Intl.DateTimeFormat('de-DE', {
-  timeZone: 'Europe/Berlin', year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-});
-function berlinParts(ms) {
-  const p = {};
-  for (const x of FMT.formatToParts(new Date(ms))) p[x.type] = x.value;
-  return { date: p.year + p.month + p.day, hour: p.hour, minute: p.minute };
+/* ---------- Zeit ---------- */
+const HM = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function hhmm(iso) {
+  const ms = Date.parse(iso || '');
+  return Number.isFinite(ms) ? HM.format(new Date(ms)) : '';
 }
-function berlinMinutes(ms) {
-  const p = berlinParts(ms);
-  return irisMinutes(p.date + p.hour + p.minute);
-}
-function irisMinutes(s) {
-  if (!s || s.length < 10) return NaN;
-  return Date.UTC(2000 + +s.slice(0, 2), +s.slice(2, 4) - 1, +s.slice(4, 6), +s.slice(6, 8), +s.slice(8, 10)) / 60e3;
-}
-function hhmm(s) { return s && s.length >= 10 ? s.slice(6, 8) + ':' + s.slice(8, 10) : ''; }
-
