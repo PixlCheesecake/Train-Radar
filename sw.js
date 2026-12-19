@@ -2,7 +2,7 @@
    - App startet auch ohne Netz (Oberfläche aus dem Speicher)
    - Live-Zugdaten (Transitous) und Kartenkacheln kommen immer frisch aus dem Netz
    - Bei Änderungen VERSION hochzählen, dann zeigt die App „Neue Version“ an */
-const VERSION = '1.6.0';
+const VERSION = '1.9.0';
 const SHELL = 'gleisblick-shell-' + VERSION;
 const LIB = 'gleisblick-lib';
 const SHELL_FILES = ['./', './manifest.webmanifest', './favicon.svg', './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png'];
@@ -37,6 +37,38 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('message', event => {
   if (event.data === 'skipWaiting') self.skipWaiting();
+});
+
+/* Ausstiegs-Erinnerung: Die Push-Nachricht ist leer, der Text kommt vom eigenen Worker */
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let msgs = [];
+    try {
+      const sub = await self.registration.pushManager.getSubscription();
+      const r = await fetch('/api/push/msg', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Gleisblick': '1' }, body: JSON.stringify({ endpoint: sub ? sub.endpoint : '' }) });
+      if (r.ok) msgs = (await r.json()).messages || [];
+    } catch (e) { /* unten Ersatztext */ }
+    if (!msgs.length) msgs = [{ title: 'Gleich aussteigen', body: 'Dein Halt kommt gleich.', tag: 'wecker', url: '/' }];
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of wins) c.postMessage({ type: 'wecker' });
+    for (const m of msgs) {
+      await self.registration.showNotification(m.title, {
+        body: m.body, tag: m.tag || 'wecker', renotify: true, requireInteraction: true,
+        vibrate: [400, 200, 400, 200, 400], icon: './icon-192.png', badge: './icon-192.png', data: { url: m.url || '/' }
+      });
+    }
+  })());
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of wins) {
+      if ('focus' in c) { await c.focus(); try { if ('navigate' in c) await c.navigate(url); } catch (e) { /* bleibt */ } return; }
+    }
+    await self.clients.openWindow(url);
+  })());
 });
 
 self.addEventListener('fetch', event => {

@@ -54,6 +54,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/tw/')) return handleTw(request, env, url);
+    if (url.pathname.startsWith('/api/push/')) return handlePush(request, env, url);
     if (request.method !== 'GET') return json({ error: 'Nur GET' }, 405);
     // Nur Aufrufe aus der eigenen Seite (Browser schicken diese Kopfzeilen mit)
     const site = request.headers.get('Sec-Fetch-Site');
@@ -62,7 +63,7 @@ export default {
       return json({ error: 'Nicht erlaubt' }, 403);
     }
     const hasKey = !!(env.DB_CLIENT_ID && env.DB_API_KEY);
-    if (url.pathname === '/api/status') return json({ db: hasKey, tw: !!(env.TW_CLIENT_ID && env.TW_CLIENT_SECRET), v: 3, api: 'openboards' });
+    if (url.pathname === '/api/status') return json({ db: hasKey, tw: !!(env.TW_CLIENT_ID && env.TW_CLIENT_SECRET), push: !!env.WECKER, v: 4, api: 'openboards' });
     if (url.pathname === '/api/db/zug') {
       if (!hasKey) return json({ error: 'Kein DB-API-Schlüssel hinterlegt' }, 501);
       try {
@@ -274,6 +275,11 @@ function hhmm(iso) {
  * /api/tw/trip       → Halte der Fahrt laut Träwelling (?tripId=&lineName=)
  * /api/tw/checkin    → POST, checkt ein
  * /api/tw/logout     → POST, meldet ab und löscht die Cookies
+ * /api/tw/exit       → POST, Ausstieg ändern
+ * /api/tw/friends    → Freunde gerade unterwegs
+ * /api/tw/stats      → Statistik eines Jahres (?year=)
+ * /api/tw/routemap   → gefahrene Strecken als Linien (?year= oder alle)
+ * /api/tw/delete     → POST, Check-in löschen
  *
  * Secrets in Cloudflare: TW_CLIENT_ID, TW_CLIENT_SECRET (Anwendung unter traewelling.de/settings/applications,
  * „Vertraulich“ an, Weiterleitungs-URL https://<deine-adresse>/api/tw/callback).
@@ -282,9 +288,10 @@ function hhmm(iso) {
  * ====================================================================== */
 
 const TW = 'https://traewelling.de';
-const TW_SCOPES = 'read-statuses write-statuses';
+const TW_SCOPES = 'read-statuses write-statuses read-statistics';
+const TW_OLD_SCOPES = 'read-statuses write-statuses';
 const CK_A = '__Host-tw_a', CK_R = '__Host-tw_r', CK_O = '__Host-tw_o';
-const UA = 'Gleisblick/1.6 (Train-Radar; +https://github.com/PixlCheesecake/Train-Radar)';
+const UA = 'Gleisblick/1.8 (Train-Radar; +https://github.com/PixlCheesecake/Train-Radar)';
 const GRUND = new Set(['abgelehnt', 'sitzung', 'token', 'nicht-eingerichtet', 'fehler']);
 
 async function handleTw(request, env, url) {
@@ -305,6 +312,11 @@ async function handleTw(request, env, url) {
     else if (p === 'trip' && m === 'GET') res = await twTrip(ctx, url.searchParams);
     else if (p === 'checkin' && m === 'POST') res = await twCheckin(ctx, request);
     else if (p === 'logout' && m === 'POST') res = await twLogout(ctx);
+    else if (p === 'exit' && m === 'POST') res = await twExit(ctx, request);
+    else if (p === 'friends' && m === 'GET') res = await twFriends(ctx);
+    else if (p === 'stats' && m === 'GET') res = await twStats(ctx, url.searchParams);
+    else if (p === 'routemap' && m === 'GET') res = await twRouteMap(ctx, url.searchParams);
+    else if (p === 'delete' && m === 'POST') res = await twDelete(ctx, request);
     else res = json({ error: 'Nicht gefunden' }, 404);
   } catch (e) {
     if (e.code === 'login' && p === 'me') res = json({ connected: false });
@@ -360,12 +372,12 @@ async function tokenRequest(env, params) {
   return j;
 }
 
-async function tokenCookies(env, tok) {
+async function tokenCookies(env, tok, scopes) {
   const out = [];
   const a = await seal(env, CK_A, { t: tok.access_token });
   // Zu lange Cookies verwerfen Browser stillschweigend; dann wird bei Bedarf über das Refresh-Token erneuert
   if (a.length < 3900) out.push(cookie(CK_A, a, Math.max(60, (+tok.expires_in || 3600) - 120)));
-  if (tok.refresh_token) out.push(cookie(CK_R, await seal(env, CK_R, { t: tok.refresh_token }), 29 * 86400));
+  if (tok.refresh_token) out.push(cookie(CK_R, await seal(env, CK_R, { t: tok.refresh_token, s: scopes || TW_SCOPES }), 29 * 86400));
   return out;
 }
 
@@ -381,7 +393,7 @@ async function access(ctx, force) {
   ctx.refreshed = true;
   const tok = await tokenRequest(ctx.env, { grant_type: 'refresh_token', refresh_token: r.t });
   if (tok.invalid) { dropTokens(ctx); return null; }
-  ctx.set.push(...await tokenCookies(ctx.env, tok));
+  ctx.set.push(...await tokenCookies(ctx.env, tok, r.s || TW_OLD_SCOPES));
   return (ctx.at = tok.access_token);
 }
 function dropTokens(ctx) { ctx.set.push(cookie(CK_A, '', 0), cookie(CK_R, '', 0)); ctx.cookies = {}; ctx.at = null; }
@@ -409,7 +421,7 @@ async function upstreamError(r, fallback) {
   const msg = j && typeof j.message === 'string' ? j.message.slice(0, 200) : '';
   const e = twErr(r.status >= 400 && r.status < 600 ? r.status : 502, fallback + (msg ? ' (' + msg + ')' : ''));
   if (r.status === 406 || /privacy/i.test(msg)) { e.code = 'privacy'; e.message = 'Bitte bei Träwelling zuerst die aktuelle Datenschutzerklärung bestätigen.'; }
-  if (r.status === 403 && /scope/i.test(msg)) { e.code = 'login'; e.message = 'Berechtigung fehlt, bitte neu verbinden.'; }
+  if (r.status === 403 && /scope/i.test(msg)) { e.code = 'scope'; e.message = 'Für diese Funktion fehlt eine Berechtigung. Bitte einmal neu mit Träwelling verbinden.'; }
   return e;
 }
 
@@ -418,8 +430,10 @@ async function twMe(ctx) {
   const r = await twApi(ctx, 'GET', '/api/v1/auth/user');
   if (!r.ok) throw await upstreamError(r, 'Profil nicht abrufbar');
   const j = await r.json(), u = j.data || j;
+  const rc = ctx.cookies[CK_R] ? await unseal(ctx.env, CK_R, ctx.cookies[CK_R]) : null;
+  const scopes = String((rc && rc.s) || TW_OLD_SCOPES).split(' ');
   return json({
-    connected: true,
+    connected: true, stats: scopes.includes('read-statistics'),
     user: {
       username: str(u.username, 60), name: str(u.displayName, 80),
       points: u.pointsEnabled === false ? null : num(u.points), distance: num(u.totalDistance), duration: num(u.totalDuration),
@@ -512,6 +526,125 @@ async function twLogout(ctx) {
   return json({ ok: true });
 }
 
+async function twExit(ctx, request) {
+  const b = await readJson(request);
+  if (!Number.isInteger(b.id) || b.id <= 0 || !Number.isInteger(b.destination) || b.destination <= 0) throw twErr(400, 'Ungültige Angaben');
+  if (typeof b.arrival !== 'string' || b.arrival.length > 40 || isNaN(Date.parse(b.arrival))) throw twErr(400, 'Ankunftszeit fehlt');
+  const r = await twApi(ctx, 'PUT', '/api/v1/status/' + b.id, { destinationId: b.destination, destinationArrivalPlanned: b.arrival });
+  if (!r.ok) throw await upstreamError(r, 'Ausstieg konnte nicht geändert werden');
+  const j = await r.json().catch(() => null), s = j && (j.data || j);
+  return json({ ok: true, status: s && s.checkin ? redStatus(s) : null });
+}
+
+async function twDelete(ctx, request) {
+  const b = await readJson(request);
+  if (!Number.isInteger(b.id) || b.id <= 0) throw twErr(400, 'Ungültige Angaben');
+  const r = await twApi(ctx, 'DELETE', '/api/v1/status/' + b.id);
+  if (!r.ok && r.status !== 204) throw await upstreamError(r, 'Check-in konnte nicht gelöscht werden');
+  return json({ ok: true });
+}
+
+async function readJson(request) {
+  const raw = await request.text();
+  if (raw.length > 4000) throw twErr(413, 'Anfrage zu groß');
+  try { const b = JSON.parse(raw); if (b && typeof b === 'object') return b; } catch (e) { /* unten */ }
+  throw twErr(400, 'Ungültige Anfrage');
+}
+
+/* ---------- Freunde: aktive Check-ins der Leute, denen du folgst ---------- */
+async function twFriends(ctx) {
+  const r = await twApi(ctx, 'GET', '/api/v1/dashboard');
+  if (!r.ok) throw await upstreamError(r, 'Freunde nicht abrufbar');
+  const j = await r.json(), list = Array.isArray(j.data) ? j.data : [];
+  const now = Date.now(), ms = v => { const t = v ? Date.parse(v) : NaN; return isNaN(t) ? null : t; };
+  const out = [];
+  for (const s of list) {
+    const c = s && s.checkin;
+    if (!c || !c.hafasId || !s.user) continue;
+    const dep = ms(c.origin && (c.origin.departureReal || c.origin.departurePlanned));
+    const arr = ms(c.destination && (c.destination.arrivalReal || c.destination.arrivalPlanned));
+    if (dep == null || arr == null || dep > now + 5 * 60e3 || arr < now - 5 * 60e3) continue;
+    const pic = typeof s.user.profilePicture === 'string' && s.user.profilePicture.startsWith(TW + '/') ? s.user.profilePicture.slice(0, 300) : '';
+    out.push({ user: { username: str(s.user.username, 60), name: str(s.user.displayName, 80), pic }, status: redStatus(s), body: str(s.body, 280) });
+  }
+  return json({ friends: out.slice(0, 30) });
+}
+
+/* ---------- Statistik für ein Jahr (für Übersicht und Jahresrückblick) ---------- */
+async function twStats(ctx, q) {
+  const y = parseInt(q.get('year'), 10), thisYear = new Date().getUTCFullYear();
+  if (!(y >= 2015 && y <= thisYear)) throw twErr(400, 'Ungültiges Jahr');
+  const range = yy => new URLSearchParams({ from: yy + '-01-01', until: yy + '-12-31' }).toString();
+  const get = async path => {
+    const r = await twApi(ctx, 'GET', path);
+    if (!r.ok) throw await upstreamError(r, 'Statistik nicht abrufbar');
+    const j = await r.json();
+    return j.data !== undefined ? j.data : j;
+  };
+  // Erst eine Abfrage: erneuert bei Bedarf das Token, bevor die übrigen gleichzeitig laufen
+  const ov = await get('/api/v1/statistics/overview?' + range(y));
+  const [pers, fav, rec, hist, prev] = await Promise.allSettled([
+    get('/api/v1/statistics?' + range(y)), get('/api/v1/statistics/favorites?' + range(y)), get('/api/v1/statistics/records?' + range(y)),
+    get('/api/v1/statistics/history'), get('/api/v1/statistics/overview?' + range(y - 1))
+  ]);
+  const ok = p => (p.status === 'fulfilled' ? p.value : null);
+  const sum = (ov && ov.summary) || {};
+  const sumOf = x => ({
+    trips: num(x.total_checkins) || 0, days: num(x.active_days) || 0, km: num(x.total_distance_km) || 0, minutes: num(x.totalDurationMinutes) || 0,
+    delay: num(x.totalArrivalDelayMinutes) || 0, punctual: num(x.totalPunctualArrivals) || 0, measured: num(x.totalArrivalsWithActualTime) || 0,
+    operators: num(x.totalOperators) || 0, lines: num(x.totalLines) || 0, stations: num(x.totalStations) || 0
+  });
+  const st = s => (s && s.checkin ? redStatus(s) : null);
+  const months = Array.from({ length: 12 }, (_, i) => ({ m: i + 1, km: 0, trips: 0, minutes: 0 }));
+  const h = ok(hist);
+  for (const row of (h && h.monthly) || []) {
+    const [yy, mm] = String(row.period).split('-').map(Number);
+    if (yy === y && mm >= 1 && mm <= 12) { months[mm - 1].km = num(row.distance_km) || 0; months[mm - 1].trips = num(row.checkin_count) || 0; }
+  }
+  const p = ok(pers);
+  for (const d of (p && p.time) || []) {
+    const [yy, mm] = String(d.date).split('-').map(Number);
+    if (yy === y && mm >= 1 && mm <= 12) months[mm - 1].minutes += num(d.duration) || 0;
+  }
+  const f = ok(fav) || {}, r = ok(rec) || {}, pv = ok(prev);
+  const years = ((h && h.yearly) || []).map(x => ({ year: parseInt(x.period, 10), km: num(x.distance_km) || 0, trips: num(x.checkin_count) || 0 })).filter(x => x.year >= 2015).sort((a, b) => a.year - b.year);
+  return json({
+    year: y, sum: sumOf(sum), prev: pv && pv.summary ? sumOf(pv.summary) : null, months, years,
+    cats: ((p && p.categories) || []).slice(0, 10).map(c => ({ name: str(c.name, 30), count: num(c.count) || 0, minutes: num(c.duration) || 0 })),
+    operators: ((f.operators || (p && p.operators)) || []).slice(0, 5).map(o => ({ name: str(o.name, 80) || 'unbekannt', count: num(o.count) || 0, km: num(o.distanceKm) })),
+    stations: (f.stations || []).slice(0, 5).map(s => ({ name: str(s.name, 120), count: num(s.count) || 0 })),
+    lines: (f.lines || []).slice(0, 5).map(l => ({ name: str(l.linename, 40), count: num(l.count) || 0, km: num(l.distance_km), minutes: num(l.durationMinutes) })),
+    routes: (f.routes || []).slice(0, 3).map(rt => ({ from: str(rt.origin, 120), to: str(rt.destination, 120), count: num(rt.count) || 0 })),
+    longest: st(sum.longest_checkin_by_distance), longestTime: st(sum.longest_checkin_by_duration),
+    fastest: st(r.fastest), mostDelayed: st(r.mostDelayed)
+  });
+}
+
+/* ---------- Gefahrene Strecken als Linien ---------- */
+async function twRouteMap(ctx, q) {
+  const y = q.get('year');
+  const qs = new URLSearchParams({ includeApproximated: '1' });
+  if (y && y !== 'alle') {
+    const yy = parseInt(y, 10);
+    if (!(yy >= 2015 && yy <= new Date().getUTCFullYear())) throw twErr(400, 'Ungültiges Jahr');
+    qs.set('from', yy + '-01-01'); qs.set('until', yy + '-12-31');
+  }
+  const r = await twApi(ctx, 'GET', '/api/v1/route-map?' + qs.toString());
+  if (!r.ok) throw await upstreamError(r, 'Strecken nicht abrufbar');
+  const j = await r.json(), list = Array.isArray(j.data) ? j.data : [];
+  const CAT = ['nationalExpress', 'national', 'regionalExp', 'regional', 'suburban', 'subway', 'tram', 'bus', 'ferry'];
+  const segs = [];
+  for (const e of list) {
+    if (!e || typeof e.polyline !== 'string' || e.polyline.length > 200000) continue;
+    const cats = Array.isArray(e.categories) ? e.categories : [];
+    const ci = cats.map(c => CAT.indexOf(c)).filter(i => i >= 0).sort((a, b) => a - b)[0];
+    segs.push([e.polyline, Number.isInteger(e.polylinePrecision) ? e.polylinePrecision : 5, ci == null ? 3 : ci, e.approximated ? 1 : 0]);
+    if (segs.length >= 6000) break;
+  }
+  const meta = j.meta || {};
+  return json({ segs, km: Math.round((num(meta.distance) || 0) / 1000), count: num(meta.count) || segs.length, cats: CAT });
+}
+
 /* ---------- Hilfen: Cookies, Verschlüsselung ---------- */
 function twErr(status, msg, code) { const e = new Error(msg); e.status = status; if (code) e.code = code; return e; }
 const str = (v, n) => (v == null ? '' : String(v)).slice(0, n);
@@ -563,4 +696,196 @@ async function unseal(env, name, val) {
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12), additionalData: enc(name) }, await cookieKey(env), all.slice(12));
     return JSON.parse(new TextDecoder().decode(pt));
   } catch (e) { return null; }
+}
+
+/* ======================================================================
+ * Ausstiegs-Erinnerung per Web-Push (auch bei geschlossener App)
+ *
+ * /api/push/key     → öffentlicher VAPID-Schlüssel (wird beim ersten Aufruf erzeugt und gespeichert)
+ * /api/push/remind  → POST { sub, tripId, stopId, stopName, train, lead, arrPlan, url }
+ * /api/push/cancel  → POST { endpoint }
+ * /api/push/msg     → POST { endpoint }  (der Service Worker holt damit den Text der Benachrichtigung)
+ *
+ * Gespeichert wird in einem Durable Object („Wecker“). Es weckt sich selbst kurz vor der Ankunft,
+ * fragt die Echtzeit bei Transitous ab und schickt dann eine Push-Nachricht ohne Inhalt.
+ * Den Text holt der Service Worker anschließend hier ab. Dadurch ist keine Verschlüsselung
+ * der Nachricht nötig, und es fließen keine Reisedaten über den Push-Dienst.
+ * ====================================================================== */
+
+const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
+const TRANSITOUS = 'https://api.transitous.org/api';
+const MAX_REM = 60;
+
+async function handlePush(request, env, url) {
+  const site = request.headers.get('Sec-Fetch-Site'), origin = request.headers.get('Origin');
+  if ((site && site !== 'same-origin' && site !== 'none') || (origin && safeHost(origin) !== url.host)) return json({ error: 'Nicht erlaubt' }, 403);
+  if (!env.WECKER) return json({ error: 'Push ist im Worker nicht eingerichtet', code: 'setup' }, 501);
+  const p = url.pathname.slice('/api/push/'.length), m = request.method;
+  let body = null;
+  if (m === 'POST') {
+    if (request.headers.get('X-Gleisblick') !== '1') return json({ error: 'Nicht erlaubt' }, 403);
+    try { body = await readJson(request); } catch (e) { return json({ error: e.message }, e.status || 400); }
+  } else if (p !== 'key') return json({ error: 'Nicht gefunden' }, 404);
+  if (!['key', 'remind', 'cancel', 'msg'].includes(p)) return json({ error: 'Nicht gefunden' }, 404);
+  const stub = env.WECKER.get(env.WECKER.idFromName('gleisblick'));
+  const r = await stub.fetch('https://wecker/' + p, { method: 'POST', body: JSON.stringify({ body, origin: url.origin }) });
+  return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+}
+
+export class Wecker {
+  constructor(state, env) { this.state = state; this.env = env; this.storage = state.storage; }
+
+  async fetch(request) {
+    const op = new URL(request.url).pathname.slice(1);
+    const { body, origin } = await request.json();
+    try {
+      if (op === 'key') return json({ key: (await this.vapid()).pub });
+      if (op === 'remind') return json(await this.remind(body, origin));
+      if (op === 'cancel') return json(await this.cancel(body));
+      if (op === 'msg') return json(await this.messages(body));
+      return json({ error: 'Nicht gefunden' }, 404);
+    } catch (e) { return json({ error: e.message || 'Fehler' }, e.status || 500); }
+  }
+
+  async vapid() {
+    let v = await this.storage.get('vapid');
+    if (v) return v;
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const pub = b64u(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
+    const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    v = { pub, jwk };
+    await this.storage.put('vapid', v);
+    return v;
+  }
+
+  async remind(b, origin) {
+    const sub = b && b.sub;
+    if (!sub || typeof sub.endpoint !== 'string' || sub.endpoint.length > 1000) throw twErr(400, 'Push-Abo fehlt');
+    let host = '';
+    try { const u = new URL(sub.endpoint); host = u.protocol === 'https:' ? u.hostname : ''; } catch (e) { /* unten */ }
+    if (!PUSH_HOSTS.test(host)) throw twErr(400, 'Unbekannter Push-Dienst');
+    const s = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+    const lead = Number.isInteger(b.lead) && b.lead >= 1 && b.lead <= 15 ? b.lead : 3;
+    const arrPlan = Number.isFinite(b.arrPlan) ? b.arrPlan : NaN;
+    if (!s(b.tripId, 300) || !s(b.stopName, 120) || !Number.isFinite(arrPlan)) throw twErr(400, 'Angaben fehlen');
+    const now = Date.now();
+    if (arrPlan < now - 30 * 60e3 || arrPlan > now + 36 * 3600e3) throw twErr(400, 'Ankunft liegt nicht in den nächsten 36 Stunden');
+    const r = {
+      id: rnd(9), endpoint: sub.endpoint, tripId: s(b.tripId, 300), stopId: s(b.stopId, 200), stopName: s(b.stopName, 120),
+      train: s(b.train, 60), lead, arrPlan, arr: Number.isFinite(b.arr) ? b.arr : arrPlan, track: '',
+      url: typeof b.url === 'string' && /^\/[^\s]{0,300}$/.test(b.url) && !b.url.startsWith('//') ? b.url : '/',
+      origin, created: now, next: now
+    };
+    const list = ((await this.storage.get('rem')) || []).filter(x => x.endpoint !== r.endpoint);
+    list.push(r);
+    while (list.length > MAX_REM) list.shift();
+    await this.storage.put('rem', list);
+    await this.plan(list);
+    return { ok: true, id: r.id };
+  }
+
+  async cancel(b) {
+    const ep = b && typeof b.endpoint === 'string' ? b.endpoint : '';
+    const list = ((await this.storage.get('rem')) || []).filter(x => x.endpoint !== ep);
+    await this.storage.put('rem', list);
+    await this.plan(list);
+    return { ok: true };
+  }
+
+  async messages(b) {
+    const ep = b && typeof b.endpoint === 'string' ? b.endpoint : '';
+    const all = (await this.storage.get('msg')) || [], now = Date.now();
+    const mine = all.filter(x => x.endpoint === ep && now - x.at < 60 * 60e3);
+    await this.storage.put('msg', all.filter(x => x.endpoint !== ep && now - x.at < 60 * 60e3));
+    return { messages: mine.map(x => ({ title: x.title, body: x.body, tag: x.tag, url: x.url })) };
+  }
+
+  async plan(list) {
+    if (!list.length) { await this.storage.deleteAlarm(); return; }
+    const next = Math.max(Date.now() + 1000, Math.min(...list.map(x => x.next)));
+    await this.storage.setAlarm(next);
+  }
+
+  async alarm() {
+    const now = Date.now(), list = (await this.storage.get('rem')) || [];
+    const done = new Map(), trips = new Map();   // id → geänderte Erinnerung oder null (erledigt)
+    for (const r0 of list) {
+      if (r0.next > now + 1000) continue;
+      const r = Object.assign({}, r0);
+      // Echtzeit-Ankunft holen (je Fahrt einmal pro Durchlauf)
+      if (!trips.has(r.tripId)) trips.set(r.tripId, await fetchTrip(r.tripId));
+      const st = findStop(trips.get(r.tripId), r);
+      if (st) { r.arr = st.arr ?? r.arr; r.track = st.track || r.track; }
+      if (r.arr < now - 20 * 60e3) { done.set(r.id, null); continue; }   // längst angekommen
+      const due = r.arr - r.lead * 60e3;
+      if (now < due - 15e3) {
+        const wait = due - now;
+        r.next = now + (wait > 60 * 60e3 ? 30 * 60e3 : wait > 20 * 60e3 ? 10 * 60e3 : wait > 6 * 60e3 ? Math.min(3 * 60e3, wait - 5 * 60e3) : wait);
+        done.set(r.id, r);
+        continue;
+      }
+      if (!r.msgAt) {
+        // Text zuerst speichern: der Service Worker holt ihn ab, sobald die Push-Nachricht ankommt
+        const late = Math.round((r.arr - r.arrPlan) / 60e3), left = Math.max(0, Math.round((r.arr - now) / 60e3));
+        const msgs = ((await this.storage.get('msg')) || []).filter(x => now - x.at < 60 * 60e3).slice(-200);
+        msgs.push({
+          endpoint: r.endpoint, at: now, tag: 'wecker-' + r.id, url: r.url,
+          title: left > 0 ? 'In ' + left + ' Min: ' + r.stopName : 'Jetzt: ' + r.stopName,
+          body: (r.train ? r.train + ' · ' : '') + 'an ' + hhmm(new Date(r.arr).toISOString()) + (late >= 1 ? ' (+' + late + ')' : '') +
+            (r.track ? ' · Gleis ' + r.track : '') + ' · Zeit zum Aussteigen'
+        });
+        await this.storage.put('msg', msgs);
+        r.msgAt = now;
+      }
+      const res = await sendPush(r.endpoint, await this.vapid()).catch(() => null);
+      if (res && (res.ok || res.status === 404 || res.status === 410)) { done.set(r.id, null); continue; }
+      r.tries = (r.tries || 0) + 1;
+      if (r.tries >= 4) { done.set(r.id, null); continue; }
+      r.next = now + 60e3;   // Push-Dienst nicht erreichbar: in einer Minute noch einmal
+      done.set(r.id, r);
+    }
+    // Mit dem aktuellen Stand zusammenführen (während der Abfragen können neue Erinnerungen dazugekommen sein)
+    const cur = (await this.storage.get('rem')) || [];
+    const merged = cur.map(x => done.has(x.id) ? done.get(x.id) : x).filter(Boolean);
+    await this.storage.put('rem', merged);
+    await this.plan(merged);
+  }
+}
+
+async function fetchTrip(tripId) {
+  try {
+    const r = await fetch(TRANSITOUS + '/v6/trip?tripId=' + encodeURIComponent(tripId), { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+function findStop(trip, r) {
+  if (!trip || !Array.isArray(trip.legs)) return null;
+  const ts = s => (s ? Date.parse(s) : NaN);
+  let best = null;
+  for (const l of trip.legs) {
+    for (const p of [l.from, ...(l.intermediateStops || []), l.to]) {
+      if (!p) continue;
+      const ids = [p.stopId, p.parentId].filter(Boolean);
+      const sarr = ts(p.scheduledArrival);
+      const hit = (r.stopId && ids.includes(r.stopId)) || (p.name === r.stopName && (isNaN(sarr) || Math.abs(sarr - r.arrPlan) < 5 * 60e3));
+      if (hit) {
+        const arr = ts(p.arrival), sa = ts(p.scheduledArrival);
+        best = { arr: !isNaN(arr) ? arr : !isNaN(sa) ? sa : null, track: p.track || p.scheduledTrack || '' };
+        if (!isNaN(sarr) && Math.abs(sarr - r.arrPlan) < 60e3) return best;
+      }
+    }
+  }
+  return best;
+}
+
+async function sendPush(endpoint, vapid) {
+  const aud = new URL(endpoint).origin;
+  const enc8 = o => b64u(enc(JSON.stringify(o)));
+  const unsigned = enc8({ typ: 'JWT', alg: 'ES256' }) + '.' + enc8({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://github.com/PixlCheesecake/Train-Radar' });
+  const key = await crypto.subtle.importKey('jwk', vapid.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc(unsigned)));
+  return fetch(endpoint, {
+    method: 'POST',
+    headers: { TTL: '900', Urgency: 'high', Topic: 'wecker', Authorization: 'vapid t=' + unsigned + '.' + b64u(sig) + ', k=' + vapid.pub, 'Content-Length': '0' }
+  });
 }

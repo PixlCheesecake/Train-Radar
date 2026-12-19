@@ -24,7 +24,20 @@ Positionen werden aus Fahrplan und Echtzeit-Verspätung berechnet (keine GPS-Dat
 - Favoriten für Züge und Bahnhöfe, teilbare Links (`#zug=ICE%20597`, `#bf=<Bahnhof>`)
 - OpenRailwayMap-Ebenen, Grundkarte Auto/Hell/Dunkel/OSM (ohne API-Schlüssel)
 - Signal oder Gleis antippen (ab Zoom 14): Bauart, Kennung, Tempo, Strecke aus OpenStreetMap
-- Träwelling (optional): direkt aus der Zugansicht einchecken, aktueller Check-in oben links und auf der Karte
+- Träwelling (optional): einchecken aus der Zugansicht oder direkt aus der Abfahrtstafel, Ausstieg ändern,
+  Check-in löschen, aktueller Check-in oben links und auf der Karte
+- Anschlüsse am Ziel: unter deinem Ausstieg die nächsten Abfahrten mit Umsteigezeit (knapp / passt / weg)
+- Ausstiegs-Erinnerung („Wecker“): vibriert und meldet sich kurz vor dem Halt, nach einem Check-in automatisch,
+  mit Web-Push auch bei geschlossener App
+- Abfahrtstafel im Vollbild (Zugzielanzeiger-Ansicht) mit Filter nach Zugart und Gleis
+- Freunde auf der Karte: Leute, denen du bei Träwelling folgst, mit Profilbild an ihrem Zug
+- Statistik (Fahrten, Kilometer, Stunden, Pünktlichkeit, pro Monat, Lieblingsbahnhöfe und -linien, Rekorde)
+  und „Meine Strecken“ als Linien auf der Karte
+- Verbindungssuche A → B mit Echtzeit (Transitous-Routing): Start/Ziel per Bahnhof oder Standort, Abfahrt oder
+  Ankunft, „Nur Züge“ oder „Nahverkehr“ (z. B. Deutschlandticket), mehr Umsteigezeit; aus jeder Teilstrecke
+  Zug ansehen, einchecken oder Wecker stellen; Route auf der Karte
+- Jahresrückblick als Story mit Zeichnungen und Vergleichen (Kinofilme, Erdumrundung, Weg zum Mond,
+  CO₂-Schätzung nach Umweltbundesamt, Vorjahr) und als Bild zum Teilen
 - Installierbar, startet ohne Netz, meldet neue Versionen
 
 ## Aufbau
@@ -95,13 +108,32 @@ wird oben links als rotes Feld angezeigt und auf der Karte mit einem roten Ring 
 3. App neu laden, Ebenen → Träwelling → **Mit Träwelling verbinden**. Du landest bei traewelling.de,
    bestätigst den Zugriff und kommst zurück.
 
-Gleisblick fragt nur die Rechte `read-statuses` (eigene Check-ins lesen) und `write-statuses`
-(einchecken) an. Die Tokens liegen AES-verschlüsselt in HttpOnly-Cookies, die nur der Worker lesen kann.
+Gleisblick fragt nur die Rechte `read-statuses` (Check-ins lesen, auch die der Leute, denen du folgst),
+`write-statuses` (einchecken, Ausstieg ändern, löschen) und `read-statistics` (Statistik, Strecken, Rückblick).
+Wer schon vor Version 1.8 verbunden war, verbindet sich für Statistik und Rückblick einmal neu.
+Die Tokens liegen AES-verschlüsselt in HttpOnly-Cookies, die nur der Worker lesen kann.
 Trennen geht in der App (Ebenen → Träwelling → Trennen) oder bei Träwelling unter
 Einstellungen → Dienste & Sicherheit.
 
 Träwelling bezeichnet seine API v1 als noch nicht offiziell freigegeben, Felder können sich ändern.
 Ändert sich etwas, steht es im API-Changelog: https://github.com/Traewelling/traewelling/blob/develop/API_CHANGELOG.md
+
+## Ausstiegs-Erinnerung bei geschlossener App (Web-Push)
+
+Damit die Erinnerung auch kommt, wenn Gleisblick geschlossen ist, nutzt der Worker ein Durable Object
+(„Wecker“). Es ist im kostenlosen Workers-Tarif enthalten und in `wrangler.toml` schon eingetragen.
+Schlüssel oder Secrets braucht es nicht: Den VAPID-Schlüssel für Web-Push erzeugt der Worker beim ersten
+Aufruf selbst.
+
+Ablauf: Die App meldet Zug, Halt und Vorlaufzeit an den Worker. Der Wecker prüft vor der Ankunft
+regelmäßig die Echtzeit bei Transitous und schickt zur richtigen Zeit eine leere Push-Nachricht. Den Text
+holt der Service Worker dann beim eigenen Worker ab und zeigt die Benachrichtigung.
+
+- Android (Chrome, Edge, Firefox): klappt auch bei geschlossener App.
+- iPhone/iPad: nur, wenn Gleisblick auf dem Home-Bildschirm installiert ist (ab iOS 16.4).
+- Benachrichtigungen erlauben: Ebenen → Ausstiegs-Erinnerung → „Benachrichtigungen erlauben“, oder beim
+  ersten Stellen eines Weckers.
+- Ohne Erlaubnis klingelt der Wecker nur, solange die App geöffnet ist.
 
 ## Was nicht geht: Baureihe des Zuges
 
@@ -133,7 +165,7 @@ Die App startet dann ohne Browserleiste, hat ein eigenes Symbol und öffnet sich
 
 Änderung auf GitHub speichern → Cloudflare baut automatisch neu.
 Damit installierte Apps „Neue Version verfügbar“ anzeigen, in `sw.js` die `VERSION`
-hochzählen (z. B. `1.6.0` → `1.6.1`).
+hochzählen (z. B. `1.9.0` → `1.9.1`).
 
 ## Datenquellen und Lizenzen
 
@@ -145,8 +177,9 @@ hochzählen (z. B. `1.6.0` → `1.6.1`).
   aufbereitet von [Travel::Status::DE::IRIS](https://github.com/derf/Travel-Status-DE-IRIS)
 - Kartenbibliothek: [Leaflet](https://leafletjs.com/) (BSD-2-Clause), geladen von cdnjs
 - Verspätungsgründe, Störungs- und Zughinweise (optional): Deutsche Bahn, OpenBoards API, CC BY 4.0.
-- Check-ins (optional): Träwelling (traewelling.de), über die eigene Träwelling-Anwendung.
-- Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die Overpass API (overpass-api.de). Es wird nur die angetippte Koordinate gesendet.
+- Check-ins, Freunde, Statistik, Strecken (optional): Träwelling (traewelling.de), über die eigene Träwelling-Anwendung.
+- CO₂-Schätzung im Jahresrückblick: Durchschnittswerte des Umweltbundesamts, TREMOD 6.71B (10/2025), Bezugsjahr 2024.
+- Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die Overpass API (overpass-api.de, bei Überlastung overpass.private.coffee). Es wird nur die angetippte Koordinate gesendet.
 - Details und Wagenreihung: Links zu [bahn.expert](https://bahn.expert/) (unabhängiges Projekt)
 
 Gleisblick ist kein Angebot der Deutschen Bahn.

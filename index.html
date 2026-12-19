@@ -56,6 +56,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     <input id="q" type="search" placeholder="Zugnummer oder Bahnhof" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" aria-label="Zug oder Bahnhof suchen">
     <button id="qclear" class="xbtn" hidden aria-label="Suche leeren">×</button>
   </div>
+  <button id="btnRoute" class="ibtn" aria-label="Verbindung suchen">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg>
+  </button>
   <button id="btnLayers" class="ibtn" aria-label="Ebenen und Filter" aria-pressed="false">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
   </button>
@@ -85,6 +88,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 </style>
 <button id="status" class="status loading" type="button" aria-live="polite"><i class="dot"></i><span id="statusText">Lade Züge …</span></button>
 <button id="twChip" class="twchip" type="button" hidden aria-label="Dein eingecheckter Zug"></button>
+<button id="wkChip" class="wkchip" type="button" hidden aria-label="Ausstiegs-Erinnerung"></button>
+<div id="wkAlert" class="wkalert" hidden role="alertdialog" aria-live="assertive"></div>
+<div id="board" class="board" hidden aria-label="Abfahrtstafel"></div>
+<div id="review" class="review" hidden aria-label="Jahresrückblick"></div>
 <div id="banner" class="banner" hidden></div>
 <div id="near" class="banner upd" hidden role="status"></div>
 <div id="tips" class="tips" hidden role="dialog" aria-label="Kurzanleitung"></div>
@@ -144,7 +151,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="seg" id="delaySeg"><button data-v="0">Alle</button><button data-v="5">ab +5</button><button data-v="15">ab +15</button></div>
   <h3>Gleiskarte (OpenRailwayMap)</h3>
   <div class="chips" id="ormChips"></div>
-  <p class="hint">Tipp: Ab Zoom 14 ein Signal oder Gleis antippen, dann erscheinen die Daten aus OpenStreetMap.</p>
+  <p class="hint">Tipp: Ab Zoom 14 ein Signal oder Gleis antippen, dann erscheinen die Daten aus OpenStreetMap. Am besten mit der Ebene „Signale“.</p>
   <label class="range" id="ormRange">Deckkraft <input type="range" id="ormOpacity" min="0.3" max="1" step="0.05"></label>
   <h3>Grundkarte</h3>
   <div class="seg" id="baseSeg"><button data-v="auto">Auto</button><button data-v="hell">Hell</button><button data-v="dunkel">Dunkel</button><button data-v="osm">OSM</button></div>
@@ -152,6 +159,13 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="chips" id="optChips"></div>
   <h3>Träwelling</h3>
   <div id="twBox"></div>
+  <div id="wkSection">
+    <h3>Ausstiegs-Erinnerung</h3>
+    <div class="seg" id="wkLeadSeg"><button data-v="2">2 Min</button><button data-v="3">3 Min</button><button data-v="5">5 Min</button><button data-v="10">10 Min</button></div>
+    <div class="chips"><button class="chip" id="wkAutoChip" hidden>Bei Check-in automatisch</button></div>
+    <p class="hint" id="wkInfo"></p>
+    <p class="hint">Im Zugfenster „Wecker“ antippen und den Halt wählen. Nach einem Check-in stellt Gleisblick den Wecker selbst.</p>
+  </div>
   <div id="appBox" hidden>
     <h3>Als App nutzen</h3>
     <button class="act" id="btnInstall" hidden>App installieren</button>
@@ -163,10 +177,12 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     <p>Zugdaten: <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> (MOTIS), ehrenamtlich betrieben, nur nicht-kommerziell. <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a></p>
     <p>Gleiskarte: <a href="https://www.openrailwaymap.org/" target="_blank" rel="noopener">OpenRailwayMap</a> (CC-BY-SA 2.0). Karte: © OpenStreetMap-Mitwirkende (mit CARTO-Schlüssel zusätzlich © CARTO).</p>
     <p>RIL100-Kürzel: Stationsdaten der DB Station&amp;Service AG (CC BY 4.0), aufbereitet von <a href="https://github.com/derf/Travel-Status-DE-IRIS" target="_blank" rel="noopener">Travel::Status::DE::IRIS</a>.</p>
-    <p>Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die <a href="https://overpass-api.de/" target="_blank" rel="noopener">Overpass API</a>. Dabei wird nur die angetippte Koordinate dorthin gesendet.</p>
+    <p>Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die <a href="https://overpass-api.de/" target="_blank" rel="noopener">Overpass API</a> (bei Überlastung ersatzweise overpass.private.coffee). Dabei wird nur die angetippte Koordinate dorthin gesendet.</p>
     <p><b>Tempo ist geschätzt.</b> Gleisblick rechnet zwischen zwei Halten mit typischem Anfahren und Bremsen je Zugart und mit der Fahrzeit laut Echtzeit. Langsamfahrstellen oder Halte am Signal sind darin nicht enthalten.</p>
     <p>Verspätungsgründe, Störungs- und Zughinweise: Deutsche Bahn, OpenBoards API (CC BY 4.0), über den eigenen Cloudflare-Worker – <span id="dbState">wird geprüft …</span> „Lage auf der Strecke“ ohne DB-Schlüssel: aus Echtzeit und Fahrplan berechnet.</p>
     <p>Check-ins (freiwillig): <a href="https://traewelling.de/" target="_blank" rel="noopener">Träwelling</a>. Die Anmeldung läuft direkt bei traewelling.de. Die Zugangsschlüssel liegen verschlüsselt in einem Cookie, das nur der eigene Worker lesen kann, nicht die Seite selbst.</p>
+    <p>Statistik, Jahresrückblick, „Meine Strecken“ und Freunde auf der Karte: Daten von Träwelling, nur für dich sichtbar. Profilbilder lädt der Browser direkt von traewelling.de.</p>
+    <p>Ausstiegs-Erinnerung bei geschlossener App: Der eigene Worker speichert dafür die Push-Adresse deines Geräts, den Zug und den Halt und löscht sie nach der Ankunft. Die Push-Nachricht selbst ist leer, den Text holt die App beim eigenen Worker ab.</p>
     <p>Zugbilder sind gezeichnete Symbolbilder je Zugart. Welche Baureihe tatsächlich fährt, steht in keinen offenen Daten.</p>
     <p>Wagenreihung &amp; Details: <a href="https://bahn.expert/" target="_blank" rel="noopener">bahn.expert</a>, ein unabhängiges Projekt. Gleisblick ist kein Angebot der Deutschen Bahn.</p>
     <p id="kontakt" hidden></p>
@@ -239,6 +255,103 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .sigcard{padding:10px 0;border-bottom:1px solid var(--line)}.sigcard>b{font-size:15px}.sigcard small{display:block;margin-top:6px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:8px 0 0;font-size:13px}.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere}
 .mut{color:var(--mut)}
+.rt-form{position:relative;display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.rt-f{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:6px}.rt-f label{font-size:13px;color:var(--mut);font-weight:650}
+.rt-f input,.rt-time{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:9px 40px 9px 10px;min-height:44px}
+.rt-time{padding-right:10px;margin-top:8px}
+.rt-swap{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);font-size:18px;z-index:1}
+.rt-sug{display:flex;flex-direction:column;margin:4px 0}.rt-sug:empty{display:none}
+.rt-s{border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:10px 4px;font-size:15px}.rt-s small{display:block;font-size:12px;color:var(--mut)}
+.rt-form+.rt-sug+.seg,#rtModes{margin-top:8px}
+.itins{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.itin{border:1.5px solid var(--line);border-radius:12px;background:var(--bg);text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.itin.cxl{border-color:#fca5a5}
+.it-t{font-size:16px;font-variant-numeric:tabular-nums}.it-t em{font-style:normal;font-size:13px}.it-d{float:right;font-size:13px;color:var(--mut);margin-top:2px}
+.it-legs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.it-legs i{font-style:normal;color:var(--mut)}
+.it-f{font-size:13px;color:var(--mut)}.it-f .warn{color:#b45309}.bad{color:#dc2626}
+.it-sum{font-size:15px;margin:6px 0 4px}
+.legs{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.lg{border-radius:12px;padding:10px 12px;background:var(--bg2);font-size:14px}
+.lg.walk,.lg.chg{background:none;padding:2px 12px;color:var(--mut);font-size:13.5px}.lg.chg.tight{color:#b45309;font-weight:650}
+.lg-h{display:flex;align-items:center;gap:8px;font-weight:650}.lg-st{display:flex;align-items:baseline;gap:6px;margin-top:6px;font-variant-numeric:tabular-nums}
+.lg-st span{flex:1;min-width:0}.lg-st em{font-style:normal;font-size:12.5px}.lg-st .trk{flex:none;font-size:12.5px;color:var(--mut);font-weight:650}
+.lg-mid{margin:4px 0 0 4px;padding-left:12px;border-left:3px solid var(--line);color:var(--mut);font-size:13px}
+.lg .acts{margin-top:8px}
+.act.rtgo{width:100%;justify-content:center;min-height:46px;margin-top:10px;font-size:16px}#sheetBody .lnk{display:block}
+.avatar{width:40px;height:40px;border-radius:50%;flex:none;object-fit:cover;background:#c72730;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;border:2px solid #c72730}
+.frrow{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:8px 0;font-size:14px}.frrow b{color:#c72730}
+.fbody{font-style:italic;color:var(--mut)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.tiles div{background:var(--bg2);border-radius:12px;padding:10px 12px}
+.tiles b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.tiles span{font-size:12.5px;color:var(--mut)}
+.cmp{font-weight:650;margin:10px 0 0;font-size:14px}.cmp.up{color:#15803d}.cmp.down{color:#b91c1c}
+.chart{width:100%;height:auto;margin-top:8px;display:block}.chart text{font-size:10px;fill:var(--mut)}.chart .mx{font-size:10px}
+.bars{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}.bars li{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 34px;gap:8px;align-items:center;font-size:13px}
+.bars li i{display:block;height:8px;border-radius:4px;background:var(--acc)}.bars li b{text-align:right;font-variant-numeric:tabular-nums}
+.toplist{list-style:none;margin:6px 0 0;padding:0}.toplist li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.toplist li b{white-space:nowrap}
+.act.rvgo{width:100%;justify-content:center;min-height:48px;margin-top:12px;font-size:16px;background:linear-gradient(90deg,#be123c,#7c3aed);border:0;color:#fff}
+.review{position:fixed;inset:0;z-index:1400;background:#000;display:flex;align-items:center;justify-content:center}
+.rv-card{position:relative;width:min(100vw,calc(100vh * .5625));height:100%;max-height:100vh;background:linear-gradient(160deg,var(--b1),var(--b2));color:#fff;overflow:hidden;display:flex;flex-direction:column;transition:background .4s}
+.rv-prog{display:flex;gap:4px;padding:calc(10px + env(safe-area-inset-top)) 12px 0}.rv-prog i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.3)}
+.rv-prog i.done{background:#fff}.rv-prog i.now{background:linear-gradient(90deg,#fff 50%,rgba(255,255,255,.3) 50%) 100% 0/200% 100%;animation:rvp 7s linear forwards}
+@keyframes rvp{to{background-position:0 0}}
+.rv-x{position:absolute;z-index:3;right:10px;top:calc(20px + env(safe-area-inset-top));width:40px;height:40px;border:0;border-radius:50%;background:rgba(0,0,0,.25);color:#fff;font-size:24px}
+.rv-body{flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px 28px 40px;text-align:center;gap:8px;animation:rvin .5s ease-out}
+@keyframes rvin{from{opacity:0;transform:translateY(16px)}}
+.rv-ill svg{width:min(70%,280px);height:auto;filter:drop-shadow(0 8px 18px rgba(0,0,0,.25))}.rv-ill.small svg{width:min(45%,180px)}
+.rv-kicker{font-size:15px;text-transform:uppercase;letter-spacing:.12em;opacity:.85;font-weight:700;margin-top:8px}
+.rv-big{font-size:clamp(44px,14vw,72px);font-weight:900;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.rv-big.sm{font-size:clamp(30px,9vw,46px)}
+.rv-text{font-size:19px;line-height:1.35;margin:4px 0 0;font-weight:600}.rv-sub{font-size:15px;opacity:.85;margin:4px 0 0;line-height:1.4}
+.rv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}.rv-grid b{display:block;font-size:34px;font-weight:900}.rv-grid span{font-size:14px;opacity:.85}
+.rv-btns{display:flex;flex-direction:column;gap:10px;margin-top:14px;position:relative;z-index:3}
+.rv-share{min-height:50px;border:0;border-radius:14px;background:#fff;color:#be123c;font-size:17px;font-weight:800}
+.rv-close2{min-height:46px;border:2px solid rgba(255,255,255,.6);border-radius:14px;background:none;color:#fff;font-size:16px;font-weight:700}
+.rv-nav{position:absolute;z-index:2;top:60px;bottom:0;width:35%;border:0;background:none}.rv-nav.prev{left:0}.rv-nav.next{right:0;width:65%}
+.deprow{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}.deprow .dep{flex:1;border-bottom:0;min-width:0}
+.depci{flex:none;width:46px;border:0;background:none;color:#c72730;display:flex;align-items:center;justify-content:center}
+@media (prefers-color-scheme:dark){.depci{color:#fca5a5}}
+.act.danger{border-color:#dc2626;color:#dc2626}.act.danger[aria-pressed],.cibox .act.danger{background:#dc2626;color:#fff}
+.act svg{flex:none}
+.wkchip{position:fixed;z-index:998;left:10px;top:calc(108px + env(safe-area-inset-top));display:flex;align-items:center;gap:7px;max-width:calc(100vw - 20px);border:0;background:#1d4ed8;color:#fff;border-radius:999px;box-shadow:var(--shadow);padding:7px 13px;font-size:13.5px;font-weight:650}
+.wkchip.low{top:calc(150px + env(safe-area-inset-top))}
+.wkchip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wkalert{position:fixed;inset:0;z-index:1200;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.wkbox{background:var(--bg);color:var(--ink);border-radius:18px;box-shadow:var(--shadow);padding:22px 20px;max-width:380px;width:100%;text-align:center}
+.wkbox b{display:block;font-size:22px;margin:8px 0}.wkbox p{margin:6px 0;color:var(--mut)}
+.wkic{width:56px;height:56px;margin:0 auto;border-radius:50%;background:#1d4ed8;color:#fff;display:flex;align-items:center;justify-content:center;animation:pulse .6s infinite alternate}
+.wkbox button{margin-top:12px;width:100%;min-height:48px;border:0;border-radius:12px;background:var(--acc);color:#fff;font-size:17px;font-weight:700}
+.wkcur{display:block;margin-top:6px;color:var(--ink)}
+.dep.wkst.on{background:var(--bg2)}
+.conn{margin:4px 0 14px}.conn .hint{margin:-4px 0 6px}
+.stops li.connli{list-style:none;margin:2px 0 10px 26px;padding:8px 10px;border-radius:12px;background:var(--bg2)}.connli .crow{border-bottom-color:var(--line)}.connli h4.sec{margin-top:4px}
+.crow{display:grid;grid-template-columns:48px minmax(0,1fr) auto 62px;gap:2px 8px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:8px 0;align-items:center}
+.crow .tm{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}.crow .tm em{display:block;font-style:normal;font-size:12px}
+.crow .hd{display:flex;align-items:center;gap:6px;min-width:0}.crow .hd>span:last-child{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .trk{font-size:13px;color:var(--mut);font-weight:650}.crow .trk.chg{color:#dc2626}
+.um{justify-self:end;font-size:12.5px;font-weight:700;border-radius:7px;padding:3px 7px;white-space:nowrap}
+.um.ok{background:#dcfce7;color:#14532d}.um.eng{background:#fef3c7;color:#78350f}.um.weg{background:#fee2e2;color:#991b1b}
+@media (prefers-color-scheme:dark){.um.ok{background:#052e16;color:#86efac}.um.eng{background:#422006;color:#fde68a}.um.weg{background:#450a0a;color:#fca5a5}}
+.lnk{border:0;background:none;color:var(--acc);font-weight:650;font-size:14px;padding:10px 0}
+.board{position:fixed;inset:0;z-index:1300;background:#0b2559;color:#fff;display:flex;flex-direction:column;font-size:clamp(15px,2.3vw,30px);font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.bd-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:.6em .8em .4em;background:#0e2f6e;border-bottom:2px solid rgba(255,255,255,.25)}
+.bd-kind{display:block;font-size:.6em;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+.bd-name{font-size:1.45em;line-height:1.1}.bd-clock{font-size:1.25em;font-weight:700}
+.bd-head,.bd-row{display:grid;grid-template-columns:4.2em 5.4em 6.2em minmax(0,1fr) 3.2em;gap:.5em;padding:.35em .8em;align-items:baseline}
+.bd-head{text-transform:uppercase;letter-spacing:.06em;opacity:.75;padding-bottom:0}.bd-head span{font-size:.55em;white-space:nowrap}
+.bd-rows{flex:1;overflow:auto}
+.bd-row{border-bottom:1px solid rgba(255,255,255,.12);font-weight:650}
+.bd-row:nth-child(even){background:rgba(255,255,255,.04)}
+.bd-d{color:#ffd60a}.bd-d small{font-size:.75em}
+.bd-z{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-h{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bd-h small{display:block;font-size:.6em;color:#ffd60a;font-weight:600}
+.bd-g{text-align:right;font-weight:800}.bd-g.chg{color:#0b2559;background:#ffd60a;border-radius:.2em;text-align:center}
+.bd-row.cxl .bd-h,.bd-row.cxl .bd-z,.bd-row.cxl .bd-t{text-decoration:line-through;opacity:.7}.bd-row.cxl .bd-d{color:#ff8a8a}
+.bd-empty{padding:1.5em .8em;opacity:.8}
+.bd-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;background:#081d47;font-size:14px}
+.bd-seg{display:flex;flex-wrap:wrap;gap:4px;background:rgba(255,255,255,.08);border-radius:10px;padding:3px}
+.bd-seg button{border:0;background:none;color:#fff;border-radius:8px;padding:7px 10px;font-size:14px;min-height:36px}
+.bd-seg button[aria-pressed=true]{background:#fff;color:#0b2559;font-weight:700}
+.bd-x{margin-left:auto;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:24px}
+@media (max-width:560px){.bd-head,.bd-row{grid-template-columns:3em 5em 4.6em minmax(0,1fr) 2.6em;gap:.3em;padding:.35em .5em}.bd-d small{font-size:.7em}}
 .twchip{position:fixed;z-index:998;left:10px;top:calc(108px + env(safe-area-inset-top));display:flex;align-items:center;gap:7px;max-width:calc(100vw - 20px);border:0;background:#c72730;color:#fff;border-radius:999px;box-shadow:var(--shadow);padding:7px 13px;font-size:13.5px;font-weight:650}
 .twchip span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .twdot{width:8px;height:8px;border-radius:50%;background:#fff;flex:none;animation:pulse 1.2s infinite alternate}
@@ -923,12 +1036,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     return v ? GB.vehiclePos(v, t) : null;
   }
 
-  let followTarget = null;
   function draw() {
     const size = map.getSize();
     ctx.clearRect(0, 0, size.x, size.y);
     const t = GB.now(), z = map.getZoom();
-    hits = []; labelBoxes = []; followTarget = null; stationHits = [];
+    hits = []; labelBoxes = []; stationHits = [];
     const stLabels = [];
     const scale = z < 7 ? 0.75 : z < 10 ? 0.9 : z < 13 ? 1.1 : 1.3;
     const showLabels = z >= 11;
@@ -988,6 +1100,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
     // Fahrzeuge
     const vs = GB.vehiclesAt(state.segs, t);
+    const vehByTrip = new Map();
+    if (fr.list.length) for (const v of vs) for (const tr of v.seg.trips) vehByTrip.set(tr.id, v);
     let count = 0, selDrawn = false, selItem = null;
     const items = [];
     for (const v of vs) {
@@ -1025,10 +1139,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         if (selItem) hits.push({ x: q.x, y: q.y, v: selItem.v });
         selDrawn = true;
         sel.pos = pos;
-        if (sel.follow) followTarget = [pos.lat, pos.lng];
         count++;
       }
     }
+    drawFriends(t, size, vehByTrip);
     // Bahnhofsnamen zuletzt, ohne Zugbeschriftungen zu überdecken
     if (stLabels.length) {
       const dark = baseKey() === 'dunkel';
@@ -1073,22 +1187,44 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     map.flyTo(ll, z, { duration: dur || 1 });
   }
 
-  let lastFrame = 0;
+  let lastFrame = 0, drawMs = 4, zooming = false;
+  const followAcc = { x: 0, y: 0 };
   function frame(ts) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    const iv = map.getZoom() >= 9 ? 100 : 400;
+    const follow = !!(sel && sel.follow);
+    // Beim Folgen zoomt die Karte um die Mitte, damit der Zug in der Mitte bleibt
+    const zm = follow ? 'center' : true;
+    if (map.options.touchZoom !== zm) map.options.touchZoom = map.options.scrollWheelZoom = map.options.doubleClickZoom = zm;
+    const following = follow && !flying && !zooming;
+    // Folgen: jedes Bild zeichnen (bei langsamen Geräten 30 Bilder/s), sonst 10 bzw. 2,5 Bilder/s
+    const iv = following ? (drawMs > 14 ? 33 : 0) : (map.getZoom() >= 9 ? 100 : 400);
     if (!dirty && ts - lastFrame < iv) return;
-    lastFrame = ts; dirty = false;
-    const before = lastCount;
+    const dt = lastFrame ? Math.min(0.2, Math.max(0.001, (ts - lastFrame) / 1000)) : 0.016;
+    lastFrame = ts;
+    if (following) followStep(dt);
+    dirty = false;
+    const before = lastCount, t0 = performance.now();
     draw();
+    drawMs = drawMs * 0.85 + (performance.now() - t0) * 0.15;
     if (lastCount !== before) renderStatus();
     if (sel && ts - lastSpd > 900) { lastSpd = ts; updateSpeed(); }
-    if (followTarget && !flying) {
-      const c = map.latLngToContainerPoint(followTarget), vc = viewCenter();
-      const dx = c.x - vc.x, dy = c.y - vc.y;
-      if (Math.abs(dx) + Math.abs(dy) > 1.5) map.panBy([dx, dy], { animate: false });
+  }
+  // Karte gleitend nachziehen: Kamera folgt dem Zug mit kurzer Verzögerung, Bruchteile von Pixeln werden gesammelt.
+  // Der Zug wird im selben Bild nach dem Verschieben gezeichnet, dadurch springt er nicht.
+  function followStep(dt) {
+    const p = sel.pos; if (!p) return;
+    const c = map.latLngToContainerPoint([p.lat, p.lng]), vc = viewCenter(), s = map.getSize();
+    const dx = c.x - vc.x, dy = c.y - vc.y;
+    if (Math.abs(dx) > s.x * 0.75 || Math.abs(dy) > s.y * 0.75) {
+      followAcc.x = followAcc.y = 0;
+      map.panBy([Math.round(dx), Math.round(dy)], { animate: false, noMoveStart: true });
+      return;
     }
+    const k = 1 - Math.exp(-dt / 0.3);
+    followAcc.x += dx * k; followAcc.y += dy * k;
+    const mx = Math.trunc(followAcc.x), my = Math.trunc(followAcc.y);
+    if (mx || my) { followAcc.x -= mx; followAcc.y -= my; map.panBy([mx, my], { animate: false, noMoveStart: true }); }
   }
 
   /* ---------- Daten laden ---------- */
@@ -1150,6 +1286,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const pb = b.pad(0.35);
     if (stn.ctl) stn.ctl.abort();
     const my = stn.ctl = new AbortController();
+    stn.busy = true;
     try {
       const r = await fetch(API + '/v1/map/stops?min=' + clampLat(pb.getSouth()) + ',' + clampLng(pb.getWest()) + '&max=' + clampLat(pb.getNorth()) + ',' + clampLng(pb.getEast()), { signal: my.signal });
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1157,6 +1294,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       if (my !== stn.ctl) return;
       stn.list = GB.normStations(d); stn.bounds = pb; dirty = true;
     } catch (e) { /* Bahnhöfe sind optional */ }
+    finally { if (my === stn.ctl) stn.busy = false; }
   }
 
   async function nearestStation(lat, lon) {
@@ -1348,7 +1486,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   function openSheet(kind) { sheetKind = kind; sheet.hidden = false; sheet.classList.remove('mini'); if (kind !== 'signal' && sigMark) clearSigMark(); }
   function closeSheet() {
     sheet.hidden = true; sheetKind = null; sel = null; station = null; backTo = null; dirty = true;
-    sig = null; sigSeq++; clearSigMark(); ci = null;
+    sig = null; sigSeq++; clearSigMark(); ci = null; fr.sel = null; stx = null; clearRouteLayer();
     setHash(''); syncWake();
   }
 
@@ -1630,8 +1768,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (location.protocol === 'file:') { renderDbInfo(); return; }
     fetch('api/status', { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
-      .then(j => { dbOn = !!(j && j.db); if (dbOn && sel) loadDb(sel); tw.on = !!(j && j.tw); renderTw(); if (tw.on) twLoadMe(); })
-      .catch(() => { dbOn = false; tw.on = false; renderTw(); })
+      .then(j => { dbOn = !!(j && j.db); if (dbOn && sel) loadDb(sel); tw.on = !!(j && j.tw); pushOn = !!(j && j.push); renderTw(); renderWkSettings(); if (tw.on) twLoadMe(); weckerTick(); })
+      .catch(() => { dbOn = false; tw.on = false; pushOn = false; renderTw(); renderWkSettings(); })
       .finally(renderDbInfo);
   }
 
@@ -1661,6 +1799,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const delay = pos ? delayPill(pos.delay, pos.rt) : '';
     return (backTo && backTo.kind === 'station' ? '<button class="back" id="shBack">← ' + esc(GB.shortName(backTo.station.name)) + '</button>' : '') +
       (backTo && backTo.kind === 'list' ? '<button class="back" id="shBack">← Zugliste</button>' : '') +
+      (backTo && backTo.kind === 'route' ? '<button class="back" id="shBack">← Verbindung</button>' : '') +
       '<div class="ttl-row"><span class="badge" style="--c:' + cat.color + '">' + esc(s.name || 'Zug') + '</span>' +
       '<div class="ttl"><b>' + (s.headsign ? '→ ' + esc(GB.shortName(s.headsign)) : (s.loading ? 'Lade Zuglauf …' : '')) + '</b>' +
       (s.origin ? '<small>' + esc(GB.shortName(s.origin)) + ' → ' + esc(GB.shortName(s.dest)) + (s.agency ? ' · ' + esc(s.agency) : '') + '</small>' : '') + '</div>' +
@@ -1672,7 +1811,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       '<button class="act" id="aFollow" aria-pressed="' + s.follow + '">' + 'Folgen' + '</button>' +
       '<button class="act" id="aFav" aria-pressed="' + fav + '">' + (fav ? '★ Gemerkt' : '☆ Merken') + '</button>' +
       '<button class="act" id="aShare">Teilen</button>' +
-      (tw.on ? (twIsMine(s.tripId) ? '<a class="act ext twon" href="' + esc(tw.active.url) + '" target="_blank" rel="noopener">✓ Eingecheckt</a>' : '<button class="act twa" id="aTw">Einchecken</button>') : '') +
+      (tw.on ? (twIsMine(s.tripId) ? '<button class="act twon" id="aTwMine">✓ Eingecheckt</button>' : '<button class="act twa" id="aTw">Einchecken</button>') : '') +
+      '<button class="act" id="aWk" aria-pressed="' + !!(wk && wk.tripId === s.tripId) + '">' + BELL.replace('width="22" height="22"', 'width="16" height="16"') + (wk && wk.tripId === s.tripId ? esc(GB.shortName(wk.stopName)) : 'Wecker') + '</button>' +
       (bx ? '<a class="act ext" href="' + esc(bx) + '" target="_blank" rel="noopener">bahn.expert</a>' : '') +
       '</div>';
   }
@@ -1687,6 +1827,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       : cx ? '<div class="alert">' + cx + (cx === 1 ? ' Halt entfällt' : ' Halte entfallen') + ' – siehe unten.</div>' : '';
     if (s.db && s.db.data && s.db.data.ausfall && !s.cancelled) h += '<div class="alert">Laut DB fällt der Zug in ' + esc(GB.shortName(s.db.stop || '')) + ' aus.</div>';
     h += lageHtml(s, t) + vehicleHtml(s);
+    const cti = connTarget(s);
     h += '<h4 class="sec">Halte</h4><ol class="stops" style="--c:' + col + '">';
     s.stops.forEach((p, i) => {
       if (st.between && i === st.idx) h += '<li class="here">Zug ist hier</li>';
@@ -1697,6 +1838,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         trackTag(p.track, p.strack) +
         '<span class="tms">' + timeCell('an', p.sarr, p.arr, s.rt) + timeCell('ab', p.sdep, p.dep, s.rt) + '</span>' +
         (p.cancelled ? '<span class="cxlx">Halt entfällt</span>' : '') + '</li>';
+      // Anschlüsse direkt unter dem Ausstieg (Check-in oder Wecker)
+      if (i === cti) { const ch = connHtml(s, i); if (ch) h += '<li class="connli">' + ch + '</li>'; }
     });
     return h + '</ol>';
   }
@@ -1711,7 +1854,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       (rc ? '<span class="ril">' + esc(rc[0]) + '</span> EVA ' + esc(rc[1]) + ' · ' : '') + (st.mode === 'arr' ? 'Ankünfte' : 'Abfahrten') + ' Bahn · Echtzeit, soweit verfügbar</small></div>' +
       '<button class="x" id="shClose" aria-label="Schließen">×</button></div>' +
       '<div class="acts"><button class="act" id="aStFav" aria-pressed="' + fav + '">' + (fav ? '★ Gemerkt' : '☆ Merken') + '</button>' +
-      '<button class="act" id="aZoom">Karte</button><button class="act" id="aStShare">Teilen</button>' +
+      '<button class="act" id="aZoom">Karte</button><button class="act" id="aRoute">Verbindung hierher</button><button class="act" id="aStShare">Teilen</button><button class="act" id="aBoard">Vollbild</button>' +
       (st.name ? '<a class="act ext" href="' + esc(GB.bxStation(st.name)) + '" target="_blank" rel="noopener">bahn.expert</a>' : '') + '</div>' +
       segHtml('stMode', [['dep', 'Abfahrten'], ['arr', 'Ankünfte']], st.mode) +
       segHtml('stFilter', [['alle', 'Alle'], ['fern', 'Fern'], ['regio', 'Regio'], ['sbahn', 'S-Bahn']], st.filter);
@@ -1726,13 +1869,16 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (!list.length) return '<div class="empty">' + (st.list.length ? 'Keine Züge dieser Gattung in der nächsten Zeit.' : arr ? 'Keine Zugankünfte in der nächsten Zeit gefunden.' : 'Keine Zugabfahrten in der nächsten Zeit gefunden.') + '</div>';
     return list.map(([d, i]) => {
       const c = GB.CATS[d.cat] || GB.CATS.regio, m = minOf(d.dep - d.sdep);
-      return '<button class="dep' + (d.cancelled ? ' cxl' : '') + '" data-dep="' + i + '">' +
+      const canCi = !!tw.me && !arr && !d.cancelled && (d.dep ?? d.sdep) > GB.now() - 30 * 60e3;
+      return '<div class="deprow"><button class="dep' + (d.cancelled ? ' cxl' : '') + '" data-dep="' + i + '">' +
         '<span class="tm">' + fmt(d.sdep) + (d.rt ? '<em class="' + (m >= 1 || d.cancelled ? 'late' : 'ontime') + '">' + (d.cancelled ? 'fällt aus' : fmt(d.dep)) + '</em>' : '') + '</span>' +
         '<span class="hd"><span class="badge" style="--c:' + c.color + ';align-self:flex-start">' + esc(d.name) + '</span><span>' + (arr ? 'aus ' : '→ ') + esc(GB.shortName(d.head)) + '</span></span>' +
-        trackTag(d.track, d.strack) + '</button>';
+        trackTag(d.track, d.strack) + '</button>' +
+        (canCi ? '<button class="depci" data-ci="' + i + '" aria-label="' + esc(d.name) + ' bei Träwelling einchecken" title="Einchecken">' + CI_ICON + '</button>' : '') + '</div>';
     }).join('');
   }
 
+  const CI_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9"/></svg>';
   const LIST_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>';
   let listSort = 'delay', listItems = [];
   function openList() {
@@ -1769,6 +1915,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     else if (sheetKind === 'station' && station) { sHead.innerHTML = stationHead(); sBody.innerHTML = stationBody(); }
     else if (sheetKind === 'signal' && sig) { sHead.innerHTML = sigHead(); sBody.innerHTML = sigBody(); }
     else if (sheetKind === 'checkin' && ci) { if (ci.drawn === ci.ver) return; ci.drawn = ci.ver; sHead.innerHTML = ciHead(); sBody.innerHTML = ciBody(); }
+    else if (sheetKind === 'wecker' && sel) { sHead.innerHTML = wkHead(); sBody.innerHTML = wkBody(); }
+    else if (sheetKind === 'friend' && fr.sel) { sHead.innerHTML = friendHead(); sBody.innerHTML = friendBody(); }
+    else if (sheetKind === 'stats' && stx) { sHead.innerHTML = statsHead(); sBody.innerHTML = statsBody(); }
+    else if (sheetKind === 'route') { if (rt.drawn === rt.ver) return; rt.drawn = rt.ver; sHead.innerHTML = routeHead(); sBody.innerHTML = routeBody(); renderRouteSug(); }
     sBody.scrollTop = top;
     if (sheetKind === 'train' && sel && sel.stops.length && scrolledFor !== sel.tripId) {
       scrolledFor = sel.tripId;
@@ -1785,20 +1935,66 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   sheet.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'shClose') return closeSheet();
+    if (sheetKind === 'route' && routeClick(b)) return;
     if (sheetKind === 'checkin' && ci) {
       if (b.id === 'shBack' || b.id === 'ciDone') return closeCheckin();
       if (b.id === 'ciGo') return submitCheckin(false);
       if (b.id === 'ciForce') return submitCheckin(true);
       if (b.id === 'ciLogin') return twLogin();
       if (b.id === 'ciRetry') { ci.loading = true; ci.error = null; ci.ver++; renderSheet(); return loadCheckinTrip(ci); }
+      if (b.id === 'ciExit') return submitExit();
+      if (b.id === 'ciDel') { ci.confirmDel = true; ci.ver++; return renderSheet(); }
+      if (b.id === 'ciDelNo') { ci.confirmDel = false; ci.ver++; return renderSheet(); }
+      if (b.id === 'ciDelYes') return submitDelete();
+      if (b.id === 'ciPush') { const w = wk; pushSub(true).then(() => { if (w && wk === w) registerPush(w, false).then(() => { if (ci) { ci.ver++; renderSheet(); } }); }); return; }
       return;
     }
     if (b.id === 'aTw' && sel) return tw.me ? openCheckin() : twLogin();
+    if (b.id === 'aTwMine' && sel) return openCheckin({ edit: true });
+    if (b.id === 'aWk' && sel) return openWeckerSheet();
+    if (b.id === 'aBoard' && station) return openBoard(station);
+    if (b.id === 'aRoute' && station) return openRoute({ to: { name: station.name, id: station.stopId }, keep: true, search: !!rt.from });
+    if (sheetKind === 'friend' && fr.sel && b.id === 'frTrain') { const f = fr.sel; return selectTrip(f.status.tripId, { name: f.status.lineName, flyAfter: true }); }
+    if (sheetKind === 'stats' && stx) {
+      const pid = b.parentElement && b.parentElement.id;
+      if (pid === 'stYear') { openStats(+b.dataset.v); return; }
+      if (pid === 'stMetric') { stx.metric = b.dataset.v; renderSheet(); return; }
+      if (b.id === 'stReview' && stx.data) return openReview(stx.data);
+      if (b.id === 'stRoutes' && stx.data) return showRoutes(String(stx.data.year));
+      if (b.id === 'stRoutesAll') return showRoutes('alle');
+      if (b.id === 'stRoutesOff') return hideRoutes();
+      if (b.id === 'stReconnect') return twLogin();
+      if (b.id === 'stRetry') return openStats(stx.year);
+      return;
+    }
+    if (sheetKind === 'wecker' && sel) {
+      if (b.parentElement && b.parentElement.id === 'wkSheetLead') { settings.wkLead = +b.dataset.v; saveSettings(); if (wk && wk.tripId === sel.tripId) { wk.lead = settings.wkLead; wk.fired = false; setWecker(wk, false); } renderSheet(); renderWkSettings(); return; }
+      if (b.id === 'wkDel') { clearWecker(true); return renderSheet(); }
+      if (b.dataset.wk != null) {
+        const p = sel.stops[+b.dataset.wk];
+        setWecker({ tripId: sel.tripId, train: sel.name, stopId: p.stopId, stopName: p.name, arrPlan: p.sarr ?? p.arr, arr: p.arr ?? p.sarr, track: p.track || '', auto: false }, true);
+        toast('Wecker: ' + GB.shortName(p.name) + ', ' + settings.wkLead + ' Min vorher');
+        backTo = null; openSheet('train'); renderSheet();
+        return;
+      }
+    }
+    if (b.dataset.conn != null && sel && conn.list) { const d = conn.list[+b.dataset.conn]; if (d) selectTrip(d.tripId, { name: d.name, cat: d.cat, flyAfter: true }); return; }
+    if (b.dataset.connall != null && sel) {
+      const p = sel.stops[+b.dataset.connall]; backTo = { kind: 'train', sel }; sel.follow = false;
+      openStation({ name: p.name, stopId: p.stopId, lat: p.lat, lon: p.lon }, true, true); return;
+    }
+    if (b.dataset.ci != null && station && station.list) {
+      const d = station.list[+b.dataset.ci]; if (!d) return;
+      selectTrip(d.tripId, { name: d.name, cat: d.cat, keepBack: true });
+      if (tw.me) openCheckin(); else twLogin();
+      return;
+    }
     if (b.id === 'shBack' && backTo) {
       const bt = backTo; backTo = null;
       sig = null; clearSigMark();
       if (bt.kind === 'station') { sel = null; openStation(bt.station, false); }
       else if (bt.kind === 'list') openList();
+      else if (bt.kind === 'route') openRoute({ keep: true });
       else { station = null; sel = bt.sel; openSheet('train'); scrolledFor = null; renderSheet(); dirty = true; }
       return;
     }
@@ -1826,7 +2022,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (b.id === 'aFollow' && sel) {
       sel.follow = !sel.follow;
       if (sel.follow) {
-        const p = sel.pos || selPosFallback(GB.now()); if (p) map.setView([p.lat, p.lng], Math.max(map.getZoom(), 11));
+        const p = sel.pos || selPosFallback(GB.now()); followAcc.x = followAcc.y = 0;
+        if (p && map.getZoom() < 11) flyTo([p.lat, p.lng], 11, 0.8);
         if (canWake && settings.wake && !wakeHint) { wakeHint = true; toast('Bildschirm bleibt an, solange du dem Zug folgst'); }
       }
       renderHead(); dirty = true; syncWake(); return;
@@ -1874,7 +2071,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   async function loadStation(st) {
     const arr = st.mode === 'arr';
     try {
-      const d = await getJSON(API + '/v6/stoptimes?stopId=' + encodeURIComponent(st.stopId) + '&n=30&direction=LATER&mode=' + GB.RAIL_MODES.join(',') + (arr ? '&arriveBy=true' : ''));
+      const d = await fetchStopTimes(st.stopId, arr);
       if (station !== st || st.mode !== (arr ? 'arr' : 'dep')) return;
       if (d.place) {
         if (!st.name) st.name = d.place.name || '';
@@ -1883,15 +2080,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
           if (st.flyOnLoad) flyTo([st.lat, st.lon], Math.max(map.getZoom(), 13), 1);
         }
       }
-      const P1 = (p, a, b) => p[a] ? Date.parse(p[a]) : (p[b] ? Date.parse(p[b]) : null);
-      st.list = (d.stopTimes || []).map(x => {
-        const p = x.place || {};
-        const dep = arr ? P1(p, 'arrival', 'departure') : P1(p, 'departure', 'arrival');
-        const sdep = (arr ? P1(p, 'scheduledArrival', 'scheduledDeparture') : P1(p, 'scheduledDeparture', 'scheduledArrival')) ?? dep;
-        return { tripId: x.tripId, name: x.displayName || x.routeShortName || x.tripShortName || '', cat: GB.MODE_CAT[x.mode] || 'regio',
-          head: arr ? ((x.tripFrom && x.tripFrom.name) || '') : (x.headsign || (x.tripTo && x.tripTo.name) || ''), dep, sdep, track: p.track || '', strack: p.scheduledTrack || '',
-          cancelled: !!(x.tripCancelled || x.cancelled || p.cancelled), rt: !!x.realTime };
-      }).filter(x => x.sdep != null).sort((a, b) => a.sdep - b.sdep);
+      st.list = d.list;
       st.error = null;
     } catch (e) { if (station === st && st.mode === (arr ? 'arr' : 'dep')) st.error = e; }
     finally { if (station === st && st.mode === (arr ? 'arr' : 'dep')) { st.loading = false; renderSheet(); } }
@@ -1978,18 +2167,54 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   }
 
   /* ---------- Signal oder Gleis antippen (Daten aus OpenStreetMap über Overpass) ---------- */
-  const OVERPASS = 'https://overpass-api.de/api/interpreter';
+  // Hauptserver von FOSSGIS, bei Überlastung ein zweiter öffentlicher Server
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   const SIG_KIND = {
-    main: 'Hauptsignal', distant: 'Vorsignal', combined: 'Haupt- und Vorsignal', shunting: 'Rangiersignal', minor: 'Sperr- oder Nebensignal',
-    speed_limit: 'Geschwindigkeitsanzeiger', speed_limit_distant: 'Geschwindigkeitsvoranzeiger', crossing: 'Bahnübergangssignal',
-    crossing_distant: 'Vorsignal zum Bahnübergang', stop: 'Haltetafel', whistle: 'Pfeiftafel', ring: 'Läutetafel', electricity: 'Signal zur Fahrleitung',
-    train_protection: 'Signal zur Zugbeeinflussung', departure: 'Abfahrsignal', route: 'Fahrwegsanzeiger'
+    main: 'Hauptsignal', combined: 'Hauptsignal mit Vorsignal', distant: 'Vorsignal', main_repeated: 'Hauptsignal-Wiederholer',
+    speed_limit: 'Geschwindigkeitsanzeiger', speed_limit_distant: 'Geschwindigkeitsvoranzeiger', route: 'Richtungsanzeiger',
+    route_distant: 'Richtungsvoranzeiger', wrong_road: 'Gegengleisanzeiger', short_route: 'Signal für kurzen Fahrweg',
+    shunting: 'Rangiersignal', minor: 'Schutz- oder Sperrsignal', minor_distant: 'Vorsignal zum Sperrsignal', humping: 'Abdrücksignal',
+    crossing: 'Bahnübergangssignal', crossing_distant: 'Vorsignal zum Bahnübergang', crossing_info: 'Bahnübergangs-Tafel',
+    stop: 'Haltetafel', stop_demand: 'Haltepunkttafel', whistle: 'Pfeiftafel', ring: 'Läutetafel', electricity: 'Signal zur Oberleitung',
+    train_protection: 'Signal zur Zugsicherung (ETCS/LZB)', departure: 'Abfahrsignal', snowplow: 'Schneepflugsignal',
+    resetting_switch: 'Rückfallweichen-Signal', resetting_switch_distant: 'Vorsignal zur Rückfallweiche', brake_test: 'Bremsprobesignal',
+    helper_engine: 'Signal für Schiebelok', passing: 'Signal für Zugbegegnung', fouling_point: 'Grenzzeichen', radio: 'Funk-Signal',
+    switch: 'Weichensignal', dual_mode: 'Signal für Wechsel der Stromart', level_crossing: 'Bahnübergangssignal'
   };
-  const SIG_SYS = { hp: 'Hp-Signal', hl: 'Hl-Signal', hv: 'Hv-Signal', ks: 'Ks-Signal', sv: 'Sv-Signal', vr: 'Vr-Signal', lf6: 'Lf 6', lf7: 'Lf 7' };
+  const SIG_SKIP = new Set(['position', 'direction', 'ref', 'height', 'caption', 'frame', 'catenary_mast', 'operator', 'signal_box', 'deactivated', 'states']);
+  const SIG_CODE = {
+    hp: 'Hp-Signal', ks: 'Ks-Signal', hl: 'Hl-Signal (DR)', sv: 'Sv-Signal (S-Bahn)', vr: 'Vr-Signal', hv: 'Hv-Signal', sh: 'Sh-Signal',
+    zs1: 'Zs 1 (Ersatzsignal)', zs2: 'Zs 2 (Richtung)', zs2v: 'Zs 2v (Richtung voraus)', zs3: 'Zs 3 (Geschwindigkeit)', zs3v: 'Zs 3v (Geschwindigkeit voraus)',
+    zs6: 'Zs 6 (Gegengleis)', zs7: 'Zs 7 (Vorsicht)', zs8: 'Zs 8 (Gegengleis-Ersatz)', zs10: 'Zs 10 (Ende der Geschwindigkeitsbeschränkung)',
+    ne1: 'Ne 1 (Trapeztafel)', ne2: 'Ne 2 (Vorsignaltafel)', ne3: 'Ne 3 (Vorsignalbaken)', ne4: 'Ne 4 (Schachbretttafel)', ne5: 'Ne 5 (Haltetafel)',
+    ne6: 'Ne 6 (Haltepunkttafel)', ne14: 'Ne 14 (ETCS-Halt-Tafel)', lf1: 'Lf 1 (Langsamfahrscheibe)', lf2: 'Lf 2 (Anfangscheibe)', lf3: 'Lf 3 (Endscheibe)',
+    lf4: 'Lf 4 (Geschwindigkeitstafel voraus)', lf5: 'Lf 5 (Anfang der Beschränkung)', lf6: 'Lf 6 (Geschwindigkeit voraus)', lf7: 'Lf 7 (Geschwindigkeit)',
+    ra10: 'Ra 10 (Rangierhalttafel)', ra11: 'Ra 11 (Wartezeichen)', ra12: 'Ra 12 (Grenzzeichen)', ra11a: 'Ra 11a (Wartezeichen)',
+    el1: 'El 1 (Ausschalten)', el1v: 'El 1v (Ausschalten voraus)', el2: 'El 2 (Einschalten)', el3: 'El 3 (Bügel ab voraus)', el4: 'El 4 (Bügel ab)',
+    el5: 'El 5 (Bügel an)', el6: 'El 6 (Halt für gehobene Stromabnehmer)', pf1: 'Pf 1 (Pfeiftafel)', pf2: 'Pf 2 (Pfeiftafel vor Bahnübergang)',
+    bü0: 'Bü 0/1 (Überwachungssignal)', bü2: 'Bü 2 (Rautentafel)', bü4: 'Bü 4 (Pfeiftafel vor Bahnübergang)', so19: 'So 19 (Vorsignalbaken)'
+  };
+  const SIG_ASPECT = {
+    hp0: 'Halt', hp1: 'Fahrt', hp2: 'Langsamfahrt', ks1: 'Fahrt', ks2: 'Halt erwarten', vr0: 'Halt erwarten', vr1: 'Fahrt erwarten',
+    vr2: 'Langsamfahrt erwarten', sh0: 'Fahrverbot', sh1: 'Fahrverbot aufgehoben', zs1: 'Ersatzsignal', zs7: 'Vorsichtsignal',
+    zs8: 'Gegengleis-Ersatzsignal', kennlicht: 'Kennlicht', off: 'dunkel', hl1: 'Fahrt', hl2: 'Fahrt, 100 km/h erwarten', hl3a: 'Fahrt mit 40 km/h',
+    hl3b: 'Fahrt mit 60 km/h', hl10: 'Halt erwarten', hl11: '100 km/h, Halt erwarten', hl12a: '40 km/h, Halt erwarten', hl13: 'Halt'
+  };
+  const SIG_FUNC = { entry: 'Einfahrsignal', exit: 'Ausfahrsignal', intermediate: 'Zwischensignal', block: 'Blocksignal', distant: 'Vorsignal', barrage: 'Deckungssignal' };
   const SIG_FORM = { light: 'Lichtsignal', semaphore: 'Formsignal', sign: 'Tafel' };
-  const SIG_POS = { left: 'links vom Gleis', right: 'rechts vom Gleis', bridge: 'an einer Signalbrücke', overhead: 'über dem Gleis' };
+  const SIG_POS = { left: 'links vom Gleis', right: 'rechts vom Gleis', bridge: 'an einer Signalbrücke', overhead: 'über dem Gleis', in_track: 'im Gleis' };
   const SIG_USAGE = { main: 'Hauptstrecke', branch: 'Nebenstrecke', industrial: 'Industriegleis', military: 'Militärgleis', tourism: 'Museums- oder Touristikbahn', test: 'Teststrecke' };
   const SIG_SERVICE = { siding: 'Abstellgleis', yard: 'Bahnhofs- oder Rangiergleis', spur: 'Anschlussgleis', crossover: 'Gleisverbindung' };
+  // „DE-ESO:db:zs3v“ → „zs3v“
+  const sigCode = v => String(v || '').trim().replace(/^[A-Z]{2}-[A-Z0-9]+:/, '').replace(/^(db|dr|dv|hha|bvg|s-bahn):/i, '').toLowerCase();
+  function sigCodeName(v) {
+    const c = sigCode(v);
+    if (!c || c === 'yes') return '';
+    if (SIG_CODE[c]) return SIG_CODE[c];
+    const m = c.match(/^([a-zäöü]+)(\d.*)?$/);
+    return m ? m[1][0].toUpperCase() + m[1].slice(1) + (m[2] ? ' ' + m[2] : '') : c;
+  }
+  const sigAspect = v => { const c = sigCode(v); return SIG_ASPECT[c] ? SIG_ASPECT[c] + ' (' + sigCodeName(v).replace(/ \(.*$/, '') + ')' : sigCodeName(v); };
   let sig = null, sigMark = null, sigSeq = 0, sigAbort = null;
   const sigCache = new Map();
 
@@ -2000,25 +2225,51 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   }
   function sigKinds(t) {
     const out = [];
-    for (const k of Object.keys(SIG_KIND)) {
-      const v = t['railway:signal:' + k]; if (!v) continue;
-      const first = String(v).split(';')[0].replace(/^DE-ESO:/, '').replace(/^db:/, '');
-      out.push({ key: k, label: SIG_KIND[k], sys: SIG_SYS[first] || (v === 'yes' ? '' : first), form: SIG_FORM[t['railway:signal:' + k + ':form']] || '' });
+    for (const k of Object.keys(t)) {
+      const m = k.match(/^railway:signal:([a-z_]+)$/);
+      if (!m || SIG_SKIP.has(m[1])) continue;
+      const v = t[k];
+      if (!v || v === 'no') continue;
+      const key = m[1], pre = 'railway:signal:' + key + ':';
+      out.push({
+        key, label: SIG_KIND[key] || 'Signal (' + key.replace(/_/g, ' ') + ')',
+        sys: String(v).split(';').map(sigCodeName).filter(Boolean).join(', '),
+        form: SIG_FORM[t[pre + 'form']] || '',
+        func: String(t[pre + 'function'] || '').split(';').map(f => SIG_FUNC[f]).filter(Boolean).join(', '),
+        states: String(t[pre + 'states'] || '').split(';').filter(Boolean).map(sigAspect),
+        speed: t[pre + 'speed'] || '',
+        extra: [t[pre + 'repeated'] === 'yes' && 'Wiederholer', t[pre + 'shortened'] === 'yes' && 'verkürzter Bremsweg',
+          t[pre + 'height'] === 'dwarf' && 'Zwergsignal', t[pre + 'deactivated'] === 'yes' && 'außer Betrieb'].filter(Boolean),
+        subst: String(t[pre + 'substitute_signal'] || '').split(';').map(sigCodeName).filter(Boolean)
+      });
     }
-    return out;
+    const ord = Object.keys(SIG_KIND);
+    return out.sort((a, b) => (ord.indexOf(a.key) + 1 || 99) - (ord.indexOf(b.key) + 1 || 99));
   }
+  const fmtSpeedList = v => String(v).split(';').map(x => x === 'off' ? 'aus' : x === '?' ? 'wechselnd' : fmtSpeed(x)).join(' / ');
   function sigRows(t) {
     const rows = [], kinds = sigKinds(t);
     const ref = t.ref || t['railway:ref'];
     if (ref) rows.push(['Kennung', ref]);
+    const func = [...new Set(kinds.map(k => k.func).filter(Boolean))];
+    if (func.length) rows.push(['Aufgabe', func.join(', ')]);
     const sys = kinds.map(k => k.sys && (kinds.length > 1 ? k.label + ': ' : '') + k.sys).filter(Boolean);
-    if (sys.length) rows.push(['Bauart', sys.join(', ')]);
+    if (sys.length) rows.push(['Bauart', sys.join(' · ')]);
     const form = [...new Set(kinds.map(k => k.form).filter(Boolean))];
     if (form.length) rows.push(['Ausführung', form.join(', ')]);
-    const sp = t['railway:signal:speed_limit:speed'] || t['railway:signal:speed_limit_distant:speed'];
-    if (sp) rows.push(['Angezeigtes Tempo', sp.split(';').map(fmtSpeed).join(' / ')]);
+    const states = [...new Set(kinds.flatMap(k => k.states))];
+    if (states.length) rows.push(['Mögliche Signalbilder', states.join(', ')]);
+    const sp = kinds.filter(k => k.speed);
+    if (sp.length) rows.push(['Angezeigtes Tempo', sp.map(k => (sp.length > 1 ? k.label + ': ' : '') + fmtSpeedList(k.speed)).join(' · ')]);
+    const subst = [...new Set(kinds.flatMap(k => k.subst))];
+    if (subst.length) rows.push(['Ersatzsignal', subst.join(', ')]);
+    const extra = [...new Set(kinds.flatMap(k => k.extra))];
+    if (extra.length) rows.push(['Besonderheit', extra.join(', ')]);
     const pos = SIG_POS[t['railway:signal:position']]; if (pos) rows.push(['Standort', pos]);
+    const km = t['railway:position'] || t['railway:position:exact'];
+    if (km) rows.push(['Strecken-km', String(km).replace(/^mi:/, '').replace('.', ',')]);
     if (t.name) rows.push(['Name', t.name]);
+    if (t.operator) rows.push(['Betreiber', t.operator]);
     return rows;
   }
   function wayRows(t) {
@@ -2052,24 +2303,41 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     }
     return best;
   }
-  async function fetchRailObjects(p, R, seq) {
+  async function overpassQuery(q, ac) {
+    let last = null;
+    for (let i = 0; i < OVERPASS.length; i++) {
+      if (ac.signal.aborted) throw new DOMException('abgebrochen', 'AbortError');
+      const one = new AbortController(), stop = () => one.abort(), to = setTimeout(stop, i ? 14000 : 9000);
+      ac.signal.addEventListener('abort', stop);
+      try {
+        // Abfrage im Rumpf (POST): so verlangt es der Hauptserver seit 2026 von Browsern
+        const r = await fetch(OVERPASS[i], { method: 'POST', body: new URLSearchParams({ data: q }), signal: one.signal });
+        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { busy: r.status === 429 || r.status >= 500 });
+        const j = await r.json();
+        if (!j || !Array.isArray(j.elements)) throw new Error('keine Daten');
+        return j;
+      } catch (e) {
+        if (ac.signal.aborted) throw e;
+        last = e;
+      } finally { clearTimeout(to); ac.signal.removeEventListener('abort', stop); }
+    }
+    throw last || new Error('nicht erreichbar');
+  }
+  async function fetchRailObjects(p, R) {
     const key = p.lat.toFixed(5) + ',' + p.lng.toFixed(5) + ',' + R;
     if (sigCache.has(key)) return sigCache.get(key);
-    const q = '[out:json][timeout:12];(node(around:' + R + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ')["railway"="signal"];' +
+    const q = '[out:json][timeout:10];(node(around:' + R + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ')["railway"="signal"];' +
       'way(around:' + R + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ')["railway"~"^(rail|light_rail|narrow_gauge|tram|subway|funicular|monorail)$"];);out body geom 40;';
     if (sigAbort) sigAbort.abort();
-    const ac = sigAbort = new AbortController(), to = setTimeout(() => ac.abort(), 14000);
-    try {
-      const r = await fetch(OVERPASS + '?data=' + encodeURIComponent(q), { signal: ac.signal });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json(), els = Array.isArray(j.elements) ? j.elements : [];
-      const nodes = els.filter(e => e.type === 'node' && e.tags).map(e => ({ id: e.id, tags: e.tags, d: mDist(p, e.lat, e.lon) })).sort((a, b) => a.d - b.d).slice(0, 6);
-      const ways = els.filter(e => e.type === 'way' && e.tags && e.geometry && e.geometry.length).map(e => ({ id: e.id, tags: e.tags, d: segDist(p, e.geometry) })).sort((a, b) => a.d - b.d);
-      const res = { nodes, way: ways[0] || null };
-      if (sigCache.size > 40) sigCache.delete(sigCache.keys().next().value);
-      sigCache.set(key, res);
-      return res;
-    } finally { clearTimeout(to); }
+    const ac = sigAbort = new AbortController();
+    const j = await overpassQuery(q, ac);
+    const els = j.elements;
+    const nodes = els.filter(e => e.type === 'node' && e.tags).map(e => ({ id: e.id, tags: e.tags, d: mDist(p, e.lat, e.lon) })).sort((a, b) => a.d - b.d).slice(0, 6);
+    const ways = els.filter(e => e.type === 'way' && e.tags && e.geometry && e.geometry.length).map(e => ({ id: e.id, tags: e.tags, d: segDist(p, e.geometry) })).sort((a, b) => a.d - b.d);
+    const res = { nodes, way: ways[0] || null };
+    if (sigCache.size > 40) sigCache.delete(sigCache.keys().next().value);
+    sigCache.set(key, res);
+    return res;
   }
   function clearSigMark() { if (sigMark) { sigMark.remove(); sigMark = null; } }
   async function tapRail(p) {
@@ -2079,7 +2347,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     clearSigMark();
     sigMark = L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 2.5, fillColor: '#f59e0b', fillOpacity: 0.95, interactive: false }).addTo(map);
     try {
-      const res = await fetchRailObjects(p, R, seq);
+      const res = await fetchRailObjects(p, R);
       if (seq !== sigSeq) return;
       if (!res.nodes.length && !res.way) { clearSigMark(); return; }
       if (sheetKind === 'train' && sel) backTo = { kind: 'train', sel };
@@ -2090,7 +2358,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     } catch (e) {
       if (seq !== sigSeq) return;
       clearSigMark();
-      if (!(e && e.name === 'AbortError' && sigAbort && sigAbort.signal.aborted && seq !== sigSeq)) toast('Signaldaten gerade nicht erreichbar');
+      toast(e && e.busy ? 'OpenStreetMap-Server gerade ausgelastet. Bitte gleich noch einmal tippen.' : 'Signaldaten gerade nicht erreichbar. Bitte noch einmal tippen.');
     }
   }
   const sigDl = rows => '<dl class="kv">' + rows.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>';
@@ -2150,17 +2418,17 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   async function twLoadMe() {
     try {
       const r = await twCall('me');
-      tw.me = r.ok && r.data.connected ? r.data.user : null;
+      tw.me = r.ok && r.data.connected ? Object.assign({}, r.data.user, { stats: r.data.stats !== false }) : null;
     } catch (e) { /* offline */ }
     tw.known = true; renderTw();
-    if (tw.me) { twLoadActive(); twIntent(); }
+    if (tw.me) { twLoadActive(); twIntent(); loadFriends(); }
   }
   async function twLoadActive() {
     clearTimeout(twActT);
     if (!tw.me) return;
     try {
       const r = await twCall('active');
-      if (r.ok) { tw.active = r.data.status || null; renderTw(); }
+      if (r.ok) { tw.active = r.data.status || null; renderTw(); syncAutoWecker(); }
     } catch (e) { /* später erneut */ }
     twActT = setTimeout(twLoadActive, 5 * 60e3);
   }
@@ -2195,9 +2463,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const arr = a && a.to ? isoMs(a.to.arr || a.to.arrPlan) : null;
     const show = !!(tw.me && a && a.tripId && (arr == null || arr > GB.now() - 20 * 60e3));
     el.hidden = !show;
-    if (!show) return;
-    el.innerHTML = '<span class="twdot"></span><span>' + esc(a.lineName || 'Dein Zug') + (a.to && a.to.name ? ' → ' + esc(GB.shortName(a.to.name)) : '') +
+    if (!show) { renderWkChip(); return; }
+    el.innerHTML = (wk && wk.tripId === a.tripId ? BELL.replace('width="22" height="22"', 'width="15" height="15"') : '<span class="twdot"></span>') + '<span>' + esc(a.lineName || 'Dein Zug') + (a.to && a.to.name ? ' → ' + esc(GB.shortName(a.to.name)) : '') +
       (arr != null ? ' · an ' + fmt(arr) : '') + '</span>';
+    renderWkChip();
   }
   function renderTwBox() {
     const box = $('#twBox');
@@ -2216,17 +2485,23 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       const u = tw.me, km = u.distance != null ? Math.round(u.distance / 1000).toLocaleString('de-DE') + ' km' : '';
       h = '<p class="twme">Verbunden als <a href="' + TW_WEB + '/@' + encodeURIComponent(u.username) + '" target="_blank" rel="noopener">@' + esc(u.username) + '</a>' +
         (u.points != null || km ? '<small>' + [u.points != null ? u.points + ' Punkte (7 Tage)' : '', km ? km + ' gesamt' : ''].filter(Boolean).join(' · ') + '</small>' : '') + '</p>' +
-        '<button class="act" id="twLogout">Trennen</button>' +
+        '<div class="acts"><button class="act primary" id="twStats">Statistik &amp; Jahresrückblick</button><button class="act" id="twLogout">Trennen</button></div>' +
+        '<div class="chips" style="margin-top:8px"><button class="chip" id="twFrChip" aria-pressed="' + !!settings.twFriends + '">Freunde auf der Karte</button>' +
+        '<button class="chip" id="twRmChip" aria-pressed="' + rm.on + '">' + (rm.loading ? '<span class="spin"></span>' : '') + 'Meine Strecken' + (rm.on && rm.info ? ' (' + (rm.year === 'alle' ? 'alle' : rm.year) + ')' : '') + '</button></div>' +
+        '<div id="twFriends"></div>' +
         '<p class="hint">Zug antippen und „Einchecken“ wählen. Die Fahrt landet sofort in deinem Träwelling-Konto.</p>';
     }
     box.innerHTML = h;
+    renderFriendsBox();
   }
 
   /* Check-in-Ansicht */
-  function openCheckin() {
+  function openCheckin(o) {
     if (!sel) return;
+    o = o || {};
     const fromSt = backTo && backTo.kind === 'station' ? backTo.station : null;
-    ci = { s: sel, back: backTo, fromName: fromSt ? fromSt.name : '', loading: true, error: null, trip: null, from: 0, to: 0,
+    ci = { s: sel, back: backTo, fromName: o.fromName || (fromSt ? fromSt.name : ''), toName: o.toName || '', edit: !!o.edit && !!tw.active, status: tw.active, confirmDel: false,
+      loading: true, error: null, trip: null, from: 0, to: 0,
       vis: store.get('twVis', tw.me ? tw.me.visibility : 0), bus: store.get('twBus', 0), text: '', busy: false, conflict: null, result: null, ver: 1, drawn: 0 };
     backTo = { kind: 'train', sel };
     openSheet('checkin'); renderSheet(); sBody.scrollTop = 0;
@@ -2244,10 +2519,23 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         c.trip = r.data;
         const st = c.trip.stops, last = st.length - 1, now = GB.now();
         let f = -1;
+        if (c.edit && c.status) {
+          // Bearbeiten: Ein- und Ausstieg des bestehenden Check-ins wiederfinden
+          const nm = x => normName(GB.shortName(x || ''));
+          const same = (p, name, t) => nm(p.name) === nm(name) && (t == null || [p.depPlan, p.arrPlan].some(x => x && Math.abs(isoMs(x) - t) < 3 * 60e3));
+          const fs = c.status.from || {}, ts = c.status.to || {};
+          f = st.findIndex(p => same(p, fs.name, isoMs(fs.depPlan)));
+          if (f < 0) f = st.findIndex(p => nm(p.name) === nm(fs.name));
+          let t = st.findIndex((p, i) => i > f && same(p, ts.name, isoMs(ts.arrPlan)));
+          if (t < 0) t = st.findIndex((p, i) => i > f && nm(p.name) === nm(ts.name));
+          c.from = Math.max(0, f); c.to = t > c.from ? t : last; c.origTo = c.to;
+          c.loading = false; c.ver++; renderSheet(); return;
+        }
         if (c.fromName) { const n = normName(GB.shortName(c.fromName)); f = st.findIndex((p, i) => i < last && (normName(GB.shortName(p.name)) === n || normName(p.name) === normName(c.fromName))); }
         if (f < 0) for (let i = 0; i < last; i++) { const d = isoMs(st[i].dep || st[i].depPlan); if (d != null && d <= now + 2 * 60e3) f = i; }
         c.from = Math.max(0, f);
         c.to = last;
+        if (c.toName) { const n = normName(GB.shortName(c.toName)); const t = st.findIndex((p, i) => i > c.from && (normName(GB.shortName(p.name)) === n || normName(p.name) === normName(c.toName))); if (t > 0) c.to = t; }
       }
     } catch (e) { if (ci === c) c.error = 'Keine Verbindung zu Gleisblick-Worker oder Träwelling.'; }
     if (ci !== c) return;
@@ -2256,7 +2544,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   function ciHead() {
     const c = ci;
     return '<button class="back" id="shBack">← ' + esc(c.s.name || 'Zug') + '</button>' +
-      '<div class="ttl-row"><span class="badge twb">Träwelling</span><div class="ttl"><b>' + (c.result ? 'Eingecheckt' : 'Einchecken') + '</b>' +
+      '<div class="ttl-row"><span class="badge twb">Träwelling</span><div class="ttl"><b>' + (c.edit ? 'Dein Check-in' : c.result ? 'Eingecheckt' : 'Einchecken') + '</b>' +
       '<small>' + esc(c.s.name || '') + (tw.me ? ' · @' + esc(tw.me.username) : '') + '</small></div>' +
       '<button class="x" id="shClose" aria-label="Schließen">×</button></div>';
   }
@@ -2268,10 +2556,13 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         (r.points != null ? '<div class="pts">+' + r.points + ' Punkte</div>' : '') +
         (s && s.from && s.to ? '<div>' + esc(GB.shortName(s.from.name)) + ' → ' + esc(GB.shortName(s.to.name)) + (s.distance ? ' · ' + Math.round(s.distance / 1000) + ' km' : '') + '</div>' : '') +
         (r.also && r.also.length ? '<div class="also">Auch in diesem Zug: ' + r.also.map(u => '@' + esc(u)).join(', ') + '</div>' : '') + '</div>' +
+        (wk && s && wk.tripId === s.tripId ? '<p class="hint">' + BELL.replace('width="22" height="22"', 'width="14" height="14"') + ' Erinnerung ' + wk.lead + ' Min vor ' + esc(GB.shortName(wk.stopName)) + (wk.push ? ', auch bei geschlossener App.' : '.') + '</p>' +
+          (!wk.push && canPush() && Notification.permission === 'default' ? '<button class="act" id="ciPush">Auch bei geschlossener App erinnern</button>' : '') : '') +
         '<div class="acts">' + (s && s.url ? '<a class="act ext" href="' + esc(s.url) + '" target="_blank" rel="noopener">Bei Träwelling ansehen</a>' : '') +
         '<button class="act" id="ciDone">Zurück zum Zug</button></div>';
     }
     if (c.loading) return '<div class="empty"><span class="spin"></span>Fahrt wird bei Träwelling gesucht …</div>';
+    if (c.edit && c.trip) return ciEditBody(c);
     if (!c.trip) {
       return '<div class="cibox err">' + esc(c.error || 'Fahrt nicht gefunden.') + '</div>' +
         (c.code === 'login' ? '<div class="acts"><button class="act primary" id="ciLogin">Neu verbinden</button></div>' : '<div class="acts"><button class="act" id="ciRetry">Erneut versuchen</button></div>');
@@ -2304,6 +2595,58 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       '<button class="act primary go" id="ciGo"' + (c.busy ? ' disabled' : '') + '>' + (c.busy ? '<span class="spin"></span>Wird gespeichert …' : 'Einchecken') + '</button>' +
       '<p class="hint">Wird sofort bei Träwelling gespeichert, mit der gewählten Sichtbarkeit.</p></div>';
   }
+  function ciEditBody(c) {
+    const st = c.trip.stops, last = st.length - 1, a = c.status;
+    let toO = '';
+    for (let i = c.from + 1; i <= last; i++) {
+      const p = st[i];
+      toO += '<option value="' + i + '"' + (c.to === i ? ' selected' : '') + (p.cancelled || !p.arrPlan ? ' disabled' : '') + '>' +
+        esc(twTime(p.arrPlan || p.depPlan, p.arr || p.dep) + '  ' + GB.shortName(p.name) + (p.cancelled ? ' · fällt aus' : '')) + '</option>';
+    }
+    return '<div class="ci"><div class="cibox ok"><b>' + esc(GB.shortName(st[c.from].name)) + ' → ' + esc(GB.shortName(a.to && a.to.name)) + '</b>' +
+      '<div>' + [a.points != null ? a.points + ' Punkte' : '', a.distance ? Math.round(a.distance / 1000) + ' km' : ''].filter(Boolean).join(' · ') + '</div></div>' +
+      '<label for="ciTo">Ausstieg ändern</label><select id="ciTo">' + toO + '</select>' +
+      (c.error ? '<div class="cibox err">' + esc(c.error) + '</div>' : '') +
+      '<button class="act primary go" id="ciExit"' + (c.busy || c.to === c.origTo ? ' disabled' : '') + '>' + (c.busy ? '<span class="spin"></span>Wird gespeichert …' : 'Neuen Ausstieg speichern') + '</button>' +
+      '<div class="acts">' + (a.url ? '<a class="act ext" href="' + esc(a.url) + '" target="_blank" rel="noopener">Bei Träwelling ansehen</a>' : '') +
+      '<button class="act danger" id="ciDel"' + (c.busy ? ' disabled' : '') + '>Check-in löschen</button></div>' +
+      (c.confirmDel ? '<div class="cibox warn"><b>Check-in wirklich löschen?</b><p>Die Fahrt und ihre Punkte verschwinden bei Träwelling. Das lässt sich nicht rückgängig machen.</p>' +
+        '<div class="acts"><button class="act danger" id="ciDelYes">Ja, löschen</button><button class="act" id="ciDelNo">Abbrechen</button></div></div>' : '') +
+      '<p class="hint">Den Einstieg erlaubt Träwelling nicht zu ändern. Dafür den Check-in löschen und neu einchecken.</p></div>';
+  }
+  async function submitExit() {
+    const c = ci; if (!c || !c.trip || c.busy || c.to === c.origTo) return;
+    const p = c.trip.stops[c.to];
+    c.busy = true; c.error = null; c.ver++; renderSheet();
+    try {
+      const r = await twCall('exit', { id: c.status.id, destination: p.id, arrival: p.arrPlan });
+      if (ci !== c) return;
+      if (r.ok) {
+        tw.active = r.data.status ? Object.assign({}, c.status, r.data.status) : tw.active;
+        renderTw(); syncAutoWecker(); toast('Neuer Ausstieg: ' + GB.shortName(p.name));
+        setTimeout(twLoadActive, 2500);
+        c.busy = false; closeCheckin(); return;
+      }
+      c.error = r.data.error || ('Fehler ' + r.status);
+    } catch (e) { if (ci === c) c.error = 'Keine Verbindung. Bitte erneut versuchen.'; }
+    if (ci !== c) return;
+    c.busy = false; c.ver++; renderSheet();
+  }
+  async function submitDelete() {
+    const c = ci; if (!c || !c.status || c.busy) return;
+    c.busy = true; c.confirmDel = false; c.error = null; c.ver++; renderSheet();
+    try {
+      const r = await twCall('delete', { id: c.status.id });
+      if (ci !== c) return;
+      if (r.ok) {
+        tw.active = null; renderTw(); syncAutoWecker(); toast('Check-in gelöscht');
+        c.busy = false; closeCheckin(); return;
+      }
+      c.error = r.data.error || ('Fehler ' + r.status);
+    } catch (e) { if (ci === c) c.error = 'Keine Verbindung. Bitte erneut versuchen.'; }
+    if (ci !== c) return;
+    c.busy = false; c.ver++; renderSheet();
+  }
   async function submitCheckin(force) {
     const c = ci;
     if (!c || !c.trip || c.busy) return;
@@ -2320,7 +2663,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       if (r.status === 201) {
         c.result = r.data; c.conflict = null;
         if (r.data.status) tw.active = r.data.status;
-        renderTw();
+        renderTw(); await syncAutoWecker(); c.ver++;
         setTimeout(twLoadActive, 3000);
         twLoadMe();
       } else if (r.status === 409) c.conflict = r.data.conflict || [];
@@ -2333,7 +2676,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (sheetKind !== 'checkin' || !ci) return;
     const id = e.target.id, v = +e.target.value;
     if (id === 'ciFrom') { ci.from = v; if (ci.to <= v) ci.to = v + 1; ci.conflict = null; ci.ver++; renderSheet(); }
-    else if (id === 'ciTo') { ci.to = v; ci.conflict = null; ci.ver++; renderSheet(); }
+    else if (id === 'ciTo') { ci.to = v; ci.conflict = null; ci.error = null; ci.ver++; renderSheet(); }
     else if (id === 'ciVis') ci.vis = v;
     else if (id === 'ciBus') ci.bus = v;
   });
@@ -2360,8 +2703,12 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     else if (b.id === 'twLogout') {
       b.disabled = true;
       try { await twCall('logout', {}); } catch (err) { /* trotzdem lokal abmelden */ }
-      tw.me = null; tw.active = null; clearTimeout(twActT); renderTw(); toast('Verbindung zu Träwelling getrennt');
+      tw.me = null; tw.active = null; clearTimeout(twActT); fr.list = []; clearTimeout(fr.timer); hideRoutes(); stc.clear(); renderTw(); toast('Verbindung zu Träwelling getrennt');
     }
+    else if (b.id === 'twStats') openStats();
+    else if (b.id === 'twFrChip') { settings.twFriends = !settings.twFriends; saveSettings(); loadFriends(); renderTwBox(); }
+    else if (b.id === 'twRmChip') { if (rm.on) hideRoutes(); else showRoutes('alle'); }
+    else if (b.dataset.fr != null) { const f = fr.list[+b.dataset.fr]; if (f) { closeLayers(); openFriend(f, true); } }
   });
   // Rückkehr von der Anmeldung (?tw=ok oder ?tw=fehler&grund=…)
   (function twReturn() {
@@ -2378,11 +2725,920 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   })();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && tw.me) twLoadActive(); });
 
+  /* ---------- Abfahrten/Ankünfte holen (Tafel, Vollbild, Anschlüsse) ---------- */
+  async function fetchStopTimes(stopId, arr, o) {
+    o = o || {};
+    const d = await getJSON(API + '/v6/stoptimes?stopId=' + encodeURIComponent(stopId) + '&n=' + (o.n || 30) + '&direction=LATER&mode=' + GB.RAIL_MODES.join(',') +
+      (arr ? '&arriveBy=true' : '') + (o.time ? '&time=' + encodeURIComponent(new Date(o.time).toISOString()) : '') + (o.radius ? '&radius=' + o.radius : ''));
+    const P1 = (p, a, b) => p[a] ? Date.parse(p[a]) : (p[b] ? Date.parse(p[b]) : null);
+    const list = (d.stopTimes || []).map(x => {
+      const p = x.place || {};
+      const dep = arr ? P1(p, 'arrival', 'departure') : P1(p, 'departure', 'arrival');
+      const sdep = (arr ? P1(p, 'scheduledArrival', 'scheduledDeparture') : P1(p, 'scheduledDeparture', 'scheduledArrival')) ?? dep;
+      return { tripId: x.tripId, name: x.displayName || x.routeShortName || x.tripShortName || '', cat: GB.MODE_CAT[x.mode] || 'regio',
+        head: arr ? ((x.tripFrom && x.tripFrom.name) || '') : (x.headsign || (x.tripTo && x.tripTo.name) || ''), dep, sdep, track: p.track || '', strack: p.scheduledTrack || '',
+        cancelled: !!(x.tripCancelled || x.cancelled || p.cancelled), rt: !!x.realTime, at: p.name || '' };
+    }).filter(x => x.sdep != null).sort((a, b) => a.sdep - b.sdep);
+    return { place: d.place || null, list };
+  }
+
+  /* ---------- Ausstiegs-Erinnerung („Wecker“) ---------- */
+  let wk = store.get('wecker', null), pushOn = false, pushKeyV = null;
+  if (settings.wkLead == null) settings.wkLead = 3;
+  if (settings.wkAuto == null) settings.wkAuto = true;
+  const canPush = () => pushOn && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const b64uBytes = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+  function apiPost(path, body) {
+    return fetch('api/' + path, { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'X-Gleisblick': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(async r => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }));
+  }
+  // ask = true nur direkt nach einem Tippen: dann darf das Gerät nach Erlaubnis fragen
+  async function pushSub(ask) {
+    if (!canPush() || Notification.permission === 'denied') return null;
+    if (Notification.permission !== 'granted') {
+      if (!ask) return null;
+      if (await Notification.requestPermission() !== 'granted') { renderWkSettings(); return null; }
+    }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      if (!pushKeyV) { const r = await fetch('api/push/key', { cache: 'no-store' }); if (!r.ok) return null; pushKeyV = (await r.json()).key; }
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(pushKeyV) });
+    }
+    return sub;
+  }
+  async function registerPush(w, ask) {
+    try {
+      const sub = await pushSub(ask);
+      if (!sub || wk !== w) return;
+      const r = await apiPost('push/remind', { sub: sub.toJSON(), tripId: w.tripId, stopId: w.stopId, stopName: w.stopName, train: w.train,
+        lead: w.lead, arrPlan: w.arrPlan, arr: w.arr, url: '/#zug=' + encodeURIComponent(w.train || '') });
+      if (r.ok && wk === w) { w.push = true; store.set('wecker', wk); renderWk(); }
+    } catch (e) { /* bleibt als Erinnerung in der App */ }
+    renderWkSettings();
+  }
+  async function cancelPush() {
+    try {
+      if (!canPush()) return;
+      const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (sub) await apiPost('push/cancel', { endpoint: sub.endpoint });
+    } catch (e) { /* egal */ }
+  }
+  function setWecker(w, ask) {
+    if (wk && wk.push) cancelPush();
+    wk = Object.assign({ lead: settings.wkLead, fired: false, push: false, track: '' }, w);
+    store.set('wecker', wk);
+    renderWk();
+    return registerPush(wk, ask);
+  }
+  function clearWecker(byUser) {
+    if (!wk) return;
+    if (byUser && wk.auto && wk.statusId) store.set('wkDismissed', store.get('wkDismissed', []).concat(wk.statusId + ':' + wk.stopName).slice(-20));
+    if (wk.push) cancelPush();
+    wk = null; store.set('wecker', null); renderWk();
+  }
+  const findWkStop = stops => stops.find(p => (wk.stopId && p.stopId === wk.stopId) && (p.sarr == null || Math.abs(p.sarr - wk.arrPlan) < 5 * 60e3)) ||
+    stops.find(p => p.name === wk.stopName && (p.sarr == null || Math.abs(p.sarr - wk.arrPlan) < 5 * 60e3));
+  async function weckerTick() {
+    if (!wk) return;
+    const now = GB.now(), w = wk;
+    let p = null;
+    if (sel && sel.tripId === w.tripId && sel.stops.length) p = findWkStop(sel.stops);
+    else if (!document.hidden && now - (w.fetched || 0) > 60e3) {
+      w.fetched = now;
+      try { p = findWkStop(GB.buildStops(await getJSON(API + '/v6/trip?tripId=' + encodeURIComponent(w.tripId)))); } catch (e) { /* später */ }
+    }
+    if (wk !== w) return;
+    if (p) { w.arr = p.arr ?? p.sarr ?? w.arr; w.track = p.track || w.track; store.set('wecker', w); }
+    if (w.arr < now - 15 * 60e3) { clearWecker(false); return; }
+    if (!w.fired && now >= w.arr - w.lead * 60e3) fireWecker(false);
+    renderWkChip();
+  }
+  function wkText(w) {
+    const late = Math.round((w.arr - w.arrPlan) / 60e3);
+    return 'an ' + fmt(w.arr) + (late >= 1 ? ' (+' + late + ')' : '') + (w.track ? ' · Gleis ' + w.track : '');
+  }
+  async function fireWecker(fromPush) {
+    const w = wk; if (!w || w.fired) return;
+    w.fired = true; store.set('wecker', w);
+    const left = Math.max(0, Math.round((w.arr - GB.now()) / 60e3));
+    const title = left > 0 ? 'In ' + left + ' Min: ' + GB.shortName(w.stopName) : 'Jetzt: ' + GB.shortName(w.stopName);
+    if (!document.hidden) {
+      try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) { /* egal */ }
+      beep();
+      const el = $('#wkAlert');
+      el.innerHTML = '<div class="wkbox"><div class="wkic">' + BELL + '</div><b>' + esc(title) + '</b><p>' + esc((w.train ? w.train + ' · ' : '') + wkText(w)) + '</p><p>Zeit zum Aussteigen.</p><button type="button" id="wkOk">OK</button></div>';
+      el.hidden = false;
+    } else if (!w.push && !fromPush && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+      try { (await navigator.serviceWorker.ready).showNotification(title, { body: (w.train ? w.train + ' · ' : '') + wkText(w), tag: 'wecker', renotify: true, vibrate: [400, 200, 400], icon: './icon-192.png' }); } catch (e) { /* egal */ }
+    }
+    renderWk();
+  }
+  let actx = null;
+  function beep() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = actx.currentTime;
+      [0, 0.35, 0.7].forEach(dt => {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+        g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.3, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.25);
+        o.start(t0 + dt); o.stop(t0 + dt + 0.27);
+      });
+    } catch (e) { /* ohne Ton */ }
+  }
+  $('#wkAlert').addEventListener('click', e => { if (e.target.id === 'wkOk' || e.target === e.currentTarget) $('#wkAlert').hidden = true; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'wecker') fireWecker(true); });
+  setInterval(weckerTick, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) weckerTick(); });
+
+  const BELL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+  function renderWk() { renderWkChip(); renderTwChip(); if (!sheet.hidden && sheetKind === 'train' && sel) renderSheet(); else if (sheetKind === 'wecker') renderSheet(); renderWkSettings(); }
+  function renderWkChip() {
+    const el = $('#wkChip');
+    const show = !!wk && !(tw.active && tw.active.tripId === wk.tripId && !$('#twChip').hidden);
+    el.hidden = !show;
+    el.classList.toggle('low', !$('#twChip').hidden);
+    if (show) el.innerHTML = BELL + '<span>' + esc(GB.shortName(wk.stopName)) + ' · ' + esc(wkText(wk)) + '</span>';
+  }
+  $('#wkChip').addEventListener('click', () => { if (wk) { closeResults(); closeLayers(); selectTrip(wk.tripId, { name: wk.train, flyAfter: true }); } });
+  function renderWkSettings() {
+    const seg = $('#wkLeadSeg'); if (!seg) return;
+    for (const b of seg.children) b.setAttribute('aria-pressed', String(+b.dataset.v === settings.wkLead));
+    $('#wkAutoChip').setAttribute('aria-pressed', String(!!settings.wkAuto));
+    $('#wkAutoChip').hidden = !tw.on;
+    let h = '';
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) h = 'Dieser Browser kann keine Benachrichtigungen. Die Erinnerung kommt, solange die App geöffnet ist.';
+    else if (!pushOn) h = 'Erinnerung bei geschlossener App ist im Worker noch nicht eingerichtet (neue wrangler.toml nötig). Solange die App offen ist, klappt sie trotzdem.';
+    else if (Notification.permission === 'denied') h = 'Benachrichtigungen sind für diese Seite blockiert. In den Browser-Einstellungen erlauben, dann klappt die Erinnerung auch bei geschlossener App.';
+    else if (Notification.permission === 'granted') h = '✓ Benachrichtigungen erlaubt: Die Erinnerung kommt auch, wenn die App geschlossen ist.' + (/iPad|iPhone|iPod/.test(navigator.userAgent) && !(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? ' Auf iPhone/iPad dafür die App zum Home-Bildschirm hinzufügen.' : '');
+    else h = '<button class="act" id="wkAllow">Benachrichtigungen erlauben</button> Dann kommt die Erinnerung auch bei geschlossener App.';
+    $('#wkInfo').innerHTML = h + (wk ? '<span class="wkcur">Gestellt: ' + esc(GB.shortName(wk.stopName)) + ' · ' + esc(wkText(wk)) + (wk.push ? ' · per Push' : '') + ' <button class="act" id="wkOff">Löschen</button></span>' : '');
+  }
+  $('#wkSection').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.parentElement.id === 'wkLeadSeg') {
+      settings.wkLead = +b.dataset.v; saveSettings();
+      if (wk) { wk.lead = settings.wkLead; wk.fired = false; setWecker(wk, false); }
+    } else if (b.id === 'wkAutoChip') { settings.wkAuto = !settings.wkAuto; saveSettings(); if (settings.wkAuto) syncAutoWecker(); }
+    else if (b.id === 'wkAllow') { await pushSub(true); if (wk && !wk.push) registerPush(wk, false); }
+    else if (b.id === 'wkOff') clearWecker(true);
+    renderWkSettings();
+  });
+  // Beim Check-in in Gleisblick oder in einer anderen App (z. B. Traewelldroid): Ausstieg automatisch als Wecker
+  async function syncAutoWecker() {
+    const a = tw.active;
+    if (!a || !a.tripId || !a.to) { if (wk && wk.auto) clearWecker(false); return; }
+    if (!settings.wkAuto || (wk && !wk.auto && wk.tripId === a.tripId)) return;
+    if (store.get('wkDismissed', []).includes(a.id + ':' + a.to.name)) return;
+    const arrPlan = isoMs(a.to.arrPlan), arr = isoMs(a.to.arr) ?? arrPlan;
+    if (arrPlan == null || arr < GB.now() - 5 * 60e3) { if (wk && wk.auto && wk.statusId === a.id) clearWecker(false); return; }
+    if (wk && wk.auto && wk.statusId === a.id && wk.arrPlan === arrPlan) return;
+    let stopId = '', name = a.to.name, track = '';
+    try {
+      const sts = GB.buildStops(await getJSON(API + '/v6/trip?tripId=' + encodeURIComponent(a.tripId)));
+      const n = normName(GB.shortName(a.to.name));
+      const m = sts.find(p => p.sarr != null && Math.abs(p.sarr - arrPlan) < 3 * 60e3 && normName(GB.shortName(p.name)) === n) ||
+        sts.find(p => p.sarr != null && Math.abs(p.sarr - arrPlan) < 60e3) || sts.find(p => normName(GB.shortName(p.name)) === n);
+      if (m) { stopId = m.stopId; name = m.name; track = m.track || ''; }
+    } catch (e) { /* ohne Halt-ID: Name genügt */ }
+    if (tw.active !== a) return;
+    setWecker({ tripId: a.tripId, train: a.lineName, stopId, stopName: name, arrPlan, arr, track, auto: true, statusId: a.id }, false);
+  }
+
+  /* Wecker-Auswahl im Zugfenster */
+  function wkHead() {
+    const s = sel;
+    return '<button class="back" id="shBack">← ' + esc(s.name || 'Zug') + '</button>' +
+      '<div class="ttl-row"><span class="badge st">' + BELL + '</span><div class="ttl"><b>Wecker stellen</b><small>Bei welchem Halt willst du aussteigen?</small></div>' +
+      '<button class="x" id="shClose" aria-label="Schließen">×</button></div>' +
+      segHtml('wkSheetLead', [['2', '2 Min'], ['3', '3 Min'], ['5', '5 Min'], ['10', '10 Min']], String(settings.wkLead));
+  }
+  function wkBody() {
+    const s = sel, now = GB.now();
+    const list = s.stops.map((p, i) => [p, i]).filter(([p, i]) => i > 0 && (p.arr ?? p.sarr) != null && (p.arr ?? p.sarr) > now && !p.cancelled);
+    let h = wk && wk.tripId === s.tripId ? '<div class="cibox ok">Gestellt: ' + esc(GB.shortName(wk.stopName)) + ' · ' + esc(wkText(wk)) + ' <button class="act" id="wkDel">Wecker löschen</button></div>' : '';
+    if (!list.length) return h + '<div class="empty">Keine kommenden Halte.</div>';
+    h += list.map(([p, i]) => {
+      const m = p.arr != null && p.sarr != null ? Math.round((p.arr - p.sarr) / 60e3) : 0;
+      const on = wk && wk.tripId === s.tripId && (wk.stopId === p.stopId || wk.stopName === p.name);
+      return '<button class="dep wkst' + (on ? ' on' : '') + '" data-wk="' + i + '"><span class="tm">' + fmt(p.sarr ?? p.arr) + (m >= 1 ? '<em class="late">+' + m + '</em>' : '') + '</span>' +
+        '<span class="hd"><span>' + esc(GB.shortName(p.name)) + '</span></span>' + (p.track ? '<span class="trk">' + esc(p.track) + '</span>' : '<span></span>') + '</button>';
+    }).join('');
+    const hint = !canPush() ? 'Die Erinnerung kommt, solange die App geöffnet ist. Tipp: „Folgen“ hält den Bildschirm an.'
+      : Notification.permission === 'denied' ? 'Benachrichtigungen sind blockiert: Erinnerung nur bei geöffneter App.'
+      : Notification.permission === 'granted' ? 'Die Erinnerung kommt auch, wenn die App geschlossen ist.'
+      : 'Beim Stellen fragt das Gerät, ob Gleisblick Benachrichtigungen schicken darf. Dann kommt die Erinnerung auch bei geschlossener App.';
+    return h + '<p class="hint">' + hint + '</p>';
+  }
+  function openWeckerSheet() { backTo = { kind: 'train', sel }; openSheet('wecker'); renderSheet(); sBody.scrollTop = 0; }
+
+  /* ---------- Anschlüsse am Ziel ---------- */
+  const conn = { key: '', at: 0, list: null, loading: false, err: false };
+  function connTarget(s) {
+    let i = -1;
+    if (wk && wk.tripId === s.tripId) i = s.stops.findIndex(p => (wk.stopId && p.stopId === wk.stopId) || p.name === wk.stopName);
+    if (i < 0 && twIsMine(s.tripId) && tw.active.to) {
+      const n = normName(GB.shortName(tw.active.to.name)), ap = isoMs(tw.active.to.arrPlan);
+      i = s.stops.findIndex(p => normName(GB.shortName(p.name)) === n && (ap == null || p.sarr == null || Math.abs(p.sarr - ap) < 5 * 60e3));
+      if (i < 0) i = s.stops.findIndex(p => normName(GB.shortName(p.name)) === n);
+    }
+    return i > 0 ? i : -1;
+  }
+  async function loadConn(key, stopId, arr) {
+    conn.loading = true;
+    try {
+      const r = await fetchStopTimes(stopId, false, { time: arr - 2 * 60e3, n: 40, radius: 250 });
+      if (conn.key !== key) return;
+      conn.list = r.list; conn.err = false;
+    } catch (e) { if (conn.key === key) conn.err = true; }
+    if (conn.key !== key) return;
+    conn.at = Date.now(); conn.loading = false;
+    if (!sheet.hidden && sheetKind === 'train' && sel) renderSheet();
+  }
+  function connHtml(s, i) {
+    const p = s.stops[i], arr = p.arr ?? p.sarr;
+    if (arr == null || arr < GB.now() - 10 * 60e3) return '';
+    const key = s.tripId + '|' + p.stopId + '|' + Math.round((p.sarr ?? arr) / 60e3);
+    if (conn.key !== key) { conn.key = key; conn.list = null; conn.at = 0; conn.err = false; conn.loading = false; }
+    if (!conn.loading && Date.now() - conn.at > 60e3) loadConn(key, p.stopId, arr);
+    const late = p.sarr != null ? Math.round((arr - p.sarr) / 60e3) : 0;
+    let h = '<div class="conn"><h4 class="sec">Anschlüsse in ' + esc(GB.shortName(p.name)) + '</h4>' +
+      '<p class="hint">Du kommst an um ' + fmt(arr) + (late >= 1 ? ' (+' + late + ')' : '') + (p.track ? ' auf Gleis ' + esc(p.track) : '') + '.</p>';
+    if (!conn.list) return h + (conn.err ? '<div class="empty">Anschlüsse gerade nicht abrufbar.</div>' : '<div class="empty"><span class="spin"></span>Anschlüsse werden geladen …</div>') + '</div>';
+    const seen = new Set();
+    const list = conn.list.filter(d => d.tripId !== s.tripId && d.name !== s.name && (d.dep ?? d.sdep) >= arr - 60e3 && d.sdep <= arr + 90 * 60e3)
+      .filter(d => { const k = d.name + '|' + d.sdep; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+    if (!list.length) return h + '<div class="empty">Keine Anschlüsse in den nächsten 90 Minuten.</div></div>';
+    h += list.map((d, j) => {
+      const c = GB.CATS[d.cat] || GB.CATS.regio, m = minOf((d.dep ?? d.sdep) - d.sdep), um = Math.round(((d.dep ?? d.sdep) - arr) / 60e3);
+      const cls = d.cancelled ? 'weg' : um < 2 ? 'weg' : um < 5 ? 'eng' : 'ok';
+      const lbl = d.cancelled ? 'fällt aus' : um < 0 ? 'weg' : um + ' Min';
+      return '<button class="crow" data-conn="' + conn.list.indexOf(d) + '"><span class="tm">' + fmt(d.sdep) + (m >= 1 ? '<em class="late">+' + m + '</em>' : '') + '</span>' +
+        '<span class="hd"><span class="badge" style="--c:' + c.color + '">' + esc(d.name) + '</span><span>→ ' + esc(GB.shortName(d.head)) + '</span></span>' +
+        '<span class="trk' + (d.track && d.strack && d.track !== d.strack ? ' chg' : '') + '">' + esc(d.track || d.strack || '') + '</span>' +
+        '<span class="um ' + cls + '">' + lbl + '</span></button>';
+    }).join('');
+    return h + '<button class="lnk" data-connall="' + i + '">Alle Abfahrten in ' + esc(GB.shortName(p.name)) + ' →</button></div>';
+  }
+
+  /* ---------- Abfahrtstafel im Vollbild ---------- */
+  const bd = { st: null, list: null, err: false, mode: 'dep', filter: 'alle', track: '', timer: null, clock: null, lock: null };
+  function openBoard(st) {
+    bd.st = { stopId: st.stopId, name: st.name }; bd.mode = st.mode || 'dep'; bd.filter = st.filter || 'alle'; bd.track = '';
+    bd.list = st.list || null; bd.err = false;
+    const el = $('#board'); el.hidden = false; renderBoard(); loadBoard();
+    clearInterval(bd.timer); clearInterval(bd.clock);
+    bd.timer = setInterval(loadBoard, 30000);
+    bd.clock = setInterval(() => { const c = $('#bdClock'); if (c) c.textContent = clockStr(); }, 1000);
+    try { if (el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch (e) { /* kein Vollbild */ }
+    try { if (canWake) navigator.wakeLock.request('screen').then(l => { bd.lock = l; }).catch(() => {}); } catch (e) { /* egal */ }
+  }
+  function closeBoard() {
+    $('#board').hidden = true; clearInterval(bd.timer); clearInterval(bd.clock); bd.timer = bd.clock = null;
+    try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) { /* egal */ }
+    if (bd.lock) { bd.lock.release().catch(() => {}); bd.lock = null; }
+  }
+  const clockStr = () => new Date(GB.now()).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  async function loadBoard() {
+    const st = bd.st, mode = bd.mode;
+    try {
+      const r = await fetchStopTimes(st.stopId, mode === 'arr', { n: 40 });
+      if (bd.st !== st || bd.mode !== mode) return;
+      bd.list = r.list; bd.err = false;
+      if (!st.name && r.place) st.name = r.place.name || '';
+    } catch (e) { if (bd.st === st) bd.err = true; }
+    if (!$('#board').hidden) renderBoard();
+  }
+  function renderBoard() {
+    const arr = bd.mode === 'arr', now = GB.now();
+    const all = (bd.list || []).filter(d => (d.dep ?? d.sdep) >= now - 60e3 || (d.cancelled && d.sdep >= now - 60e3));
+    const tracks = [...new Set(all.map(d => d.track || d.strack).filter(Boolean))].sort((a, b) => (parseInt(a, 10) || 999) - (parseInt(b, 10) || 999) || a.localeCompare(b));
+    const rows = all.filter(d => (bd.filter === 'alle' || d.cat === bd.filter) && (!bd.track || (d.track || d.strack) === bd.track)).slice(0, 14);
+    let h = '<div class="bd-top"><div><span class="bd-kind">' + (arr ? 'Ankunft' : 'Abfahrt') + (bd.track ? ' · Gleis ' + esc(bd.track) : '') + '</span>' +
+      '<b class="bd-name">' + esc(GB.shortName(bd.st.name) || 'Bahnhof') + '</b></div><span id="bdClock" class="bd-clock">' + clockStr() + '</span></div>';
+    h += '<div class="bd-head"><span>Zeit</span><span>Aktuell</span><span>Zug</span><span>' + (arr ? 'Von' : 'Nach') + '</span><span>Gleis</span></div><div class="bd-rows">';
+    if (!bd.list) h += '<div class="bd-empty">' + (bd.err ? 'Keine Verbindung. Neuer Versuch in 30 Sekunden.' : 'Wird geladen …') + '</div>';
+    else if (!rows.length) h += '<div class="bd-empty">Keine ' + (arr ? 'Ankünfte' : 'Abfahrten') + ' in der nächsten Zeit.</div>';
+    for (const d of rows) {
+      const m = minOf((d.dep ?? d.sdep) - d.sdep), chg = d.track && d.strack && d.track !== d.strack;
+      h += '<div class="bd-row' + (d.cancelled ? ' cxl' : '') + '"><span class="bd-t">' + fmt(d.sdep) + '</span>' +
+        '<span class="bd-d">' + (d.cancelled ? 'fällt aus' : m >= 1 ? fmt(d.dep) + ' <small>+' + m + '</small>' : d.rt ? '' : '') + '</span>' +
+        '<span class="bd-z">' + esc(d.name) + '</span><span class="bd-h">' + esc(GB.shortName(d.head)) + (chg ? '<small>Gleiswechsel</small>' : '') + '</span>' +
+        '<span class="bd-g' + (chg ? ' chg' : '') + '">' + esc(d.track || d.strack || '') + '</span></div>';
+    }
+    h += '</div><div class="bd-foot">' +
+      '<div class="bd-seg">' + [['dep', 'Abfahrt'], ['arr', 'Ankunft']].map(([v, l]) => '<button data-bdmode="' + v + '" aria-pressed="' + (bd.mode === v) + '">' + l + '</button>').join('') + '</div>' +
+      '<div class="bd-seg">' + [['alle', 'Alle'], ['fern', 'Fern'], ['regio', 'Regio'], ['sbahn', 'S-Bahn']].map(([v, l]) => '<button data-bdf="' + v + '" aria-pressed="' + (bd.filter === v) + '">' + l + '</button>').join('') + '</div>' +
+      (tracks.length > 1 || bd.track ? '<div class="bd-seg bd-tracks"><button data-bdtr="" aria-pressed="' + !bd.track + '">Alle Gleise</button>' + tracks.map(t => '<button data-bdtr="' + esc(t) + '" aria-pressed="' + (bd.track === t) + '">' + esc(t) + '</button>').join('') + '</div>' : '') +
+      '<button class="bd-x" id="bdClose" aria-label="Vollbild schließen">×</button></div>';
+    $('#board').innerHTML = h;
+  }
+  $('#board').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'bdClose') return closeBoard();
+    if (b.dataset.bdmode) { if (bd.mode !== b.dataset.bdmode) { bd.mode = b.dataset.bdmode; bd.list = null; bd.track = ''; loadBoard(); } }
+    else if (b.dataset.bdf) bd.filter = b.dataset.bdf;
+    else if (b.dataset.bdtr != null) bd.track = b.dataset.bdtr;
+    renderBoard();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#board').hidden) closeBoard(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !$('#board').hidden && bd.wasFull) closeBoard(); bd.wasFull = !!document.fullscreenElement; });
+
+  /* ---------- Freunde auf der Karte ---------- */
+  const fr = { list: [], timer: null, trips: new Map(), imgs: new Map(), hits: [], sel: null };
+  if (settings.twFriends == null) settings.twFriends = true;
+  async function loadFriends() {
+    clearTimeout(fr.timer);
+    if (!tw.me || !settings.twFriends) { fr.list = []; renderFriendsBox(); dirty = true; return; }
+    try {
+      const r = await twCall('friends');
+      if (r.ok) fr.list = (r.data.friends || []).filter(f => f.user && f.user.username !== tw.me.username && f.status && f.status.tripId);
+    } catch (e) { /* später erneut */ }
+    for (const f of fr.list) friendTrip(f.status.tripId);
+    renderFriendsBox(); dirty = true;
+    if (sheetKind === 'friend' && fr.sel) { const n = fr.list.find(f => f.user.username === fr.sel.user.username); if (n) { fr.sel = n; renderSheet(); } }
+    fr.timer = setTimeout(loadFriends, 2 * 60e3);
+  }
+  async function friendTrip(id) {
+    const c = fr.trips.get(id);
+    if (c && (c.loading || Date.now() - c.at < 4 * 60e3)) return;
+    fr.trips.set(id, { at: Date.now(), loading: true });
+    try {
+      const it = await getJSON(API + '/v6/trip?tripId=' + encodeURIComponent(id));
+      const leg = (it.legs || []).find(l => l.tripId === id) || (it.legs || [])[0] || {};
+      const stops = GB.buildStops(it), track = GB.buildTrack(it);
+      if (track) GB.locateStops(track, stops);
+      fr.trips.set(id, { at: Date.now(), stops, track, cat: GB.MODE_CAT[leg.mode] || 'regio' });
+    } catch (e) { fr.trips.set(id, { at: Date.now(), err: true }); }
+    if (fr.trips.size > 60) fr.trips.delete(fr.trips.keys().next().value);
+    dirty = true;
+  }
+  function friendImg(url) {
+    if (!url) return null;
+    let im = fr.imgs.get(url);
+    if (!im) { im = new Image(); im.onload = () => { dirty = true; }; im.src = url; fr.imgs.set(url, im); }
+    return im.complete && im.naturalWidth ? im : null;
+  }
+  // Wird aus draw() aufgerufen: Position je Freund aus den Zügen im Ausschnitt oder aus dem geladenen Zuglauf
+  function drawFriends(t, size, vehByTrip) {
+    fr.hits = [];
+    if (!fr.list.length) return;
+    const z = map.getZoom(), dark = baseKey() === 'dunkel';
+    for (const f of fr.list) {
+      const id = f.status.tripId;
+      let pos = null;
+      const v = vehByTrip.get(id);
+      if (v) pos = GB.vehiclePos(v, t);
+      else { const tr = fr.trips.get(id); if (tr && tr.track) pos = GB.trackPos(tr.track, tr.stops, t, tr.cat); }
+      if (!pos) continue;
+      f.pos = pos;
+      const q = P([pos.lat, pos.lng]);
+      if (q.x < -30 || q.y < -30 || q.x > size.x + 30 || q.y > size.y + 30) continue;
+      const r = z >= 10 ? 13 : 10, cx = q.x, cy = q.y - r - 6;
+      // Stiel zum Zug
+      ctx.beginPath(); ctx.moveTo(q.x, q.y - 2); ctx.lineTo(cx, cy + r); ctx.lineWidth = 2; ctx.strokeStyle = '#c72730'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, r + 2.5, 0, Math.PI * 2); ctx.fillStyle = '#c72730'; ctx.fill();
+      const im = friendImg(f.user.pic);
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+      if (im) ctx.drawImage(im, cx - r, cy - r, r * 2, r * 2);
+      else {
+        ctx.fillStyle = '#fff'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+        ctx.fillStyle = '#c72730'; ctx.font = '700 ' + (r * 0.95).toFixed(0) + 'px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((f.user.username || '?').slice(0, 2).toUpperCase(), cx, cy + 0.5);
+        ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+      }
+      ctx.restore();
+      if (z >= 8) {
+        const lbl = '@' + f.user.username;
+        ctx.font = '700 12px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; ctx.lineJoin = 'round'; ctx.lineWidth = 3.5;
+        ctx.strokeStyle = dark ? '#0b0f16' : '#fff'; ctx.strokeText(lbl, cx + r + 5, cy + 4);
+        ctx.fillStyle = '#c72730'; ctx.fillText(lbl, cx + r + 5, cy + 4);
+      }
+      fr.hits.push({ x: cx, y: cy, f });
+    }
+  }
+  function openFriend(f, fly) {
+    fr.sel = f; backTo = null; sel = null; station = null;
+    openSheet('friend'); renderSheet(); dirty = true; setHash('');
+    if (fly && f.pos) flyTo([f.pos.lat, f.pos.lng], Math.max(map.getZoom(), 10), 1);
+  }
+  function friendHead() {
+    const f = fr.sel, u = f.user;
+    return '<div class="ttl-row">' + (u.pic ? '<img class="avatar" src="' + esc(u.pic) + '" alt="" width="40" height="40">' : '<span class="avatar">' + esc(u.username.slice(0, 2).toUpperCase()) + '</span>') +
+      '<div class="ttl"><b>@' + esc(u.username) + '</b><small>' + esc(u.name || '') + ' · gerade unterwegs</small></div>' +
+      '<button class="x" id="shClose" aria-label="Schließen">×</button></div>';
+  }
+  function friendBody() {
+    const f = fr.sel, s = f.status, fromT = s.from ? twTime(s.from.depPlan, s.from.dep) : '', toT = s.to ? twTime(s.to.arrPlan, s.to.arr) : '';
+    return '<div class="cibox"><span class="badge" style="--c:#c72730">' + esc(s.lineName || 'Zug') + '</span>' +
+      '<p><b>' + esc(GB.shortName(s.from && s.from.name)) + '</b> ' + esc(fromT) + '<br>→ <b>' + esc(GB.shortName(s.to && s.to.name)) + '</b> ' + esc(toT) + '</p>' +
+      (f.body ? '<p class="fbody">„' + esc(f.body) + '“</p>' : '') + '</div>' +
+      '<div class="acts"><button class="act" id="frTrain">Zug ansehen</button>' +
+      (s.url ? '<a class="act ext" href="' + esc(s.url) + '" target="_blank" rel="noopener">Bei Träwelling</a>' : '') +
+      '<a class="act ext" href="' + TW_WEB + '/@' + encodeURIComponent(f.user.username) + '" target="_blank" rel="noopener">Profil</a></div>';
+  }
+  function renderFriendsBox() {
+    const el = $('#twFriends'); if (!el) return;
+    if (!tw.me || !settings.twFriends || !fr.list.length) { el.innerHTML = tw.me && settings.twFriends ? '<p class="hint">Gerade ist niemand unterwegs, dem du folgst.</p>' : ''; return; }
+    el.innerHTML = '<p class="hint">Gerade unterwegs:</p>' + fr.list.map((f, i) => '<button class="frrow" data-fr="' + i + '"><b>@' + esc(f.user.username) + '</b> <span>' + esc(f.status.lineName || '') + ' → ' + esc(GB.shortName(f.status.to && f.status.to.name)) + '</span></button>').join('');
+  }
+
+  /* ---------- Meine Strecken (gefahrene Abschnitte aus Träwelling) ---------- */
+  const rm = { on: false, year: 'alle', layer: null, info: null, loading: false };
+  const RM_COL = [GB.CATS.fern.color, GB.CATS.fern.color, GB.CATS.regio.color, GB.CATS.regio.color, GB.CATS.sbahn.color, GB.CATS.stadt.color, GB.CATS.stadt.color, '#64748b', '#0ea5e9'];
+  async function showRoutes(year) {
+    rm.on = true; rm.year = year || rm.year; rm.loading = true; rm.info = null; renderTwBox(); if (sheetKind === 'stats') renderSheet();
+    try {
+      const r = await twCall('routemap?year=' + encodeURIComponent(rm.year));
+      if (!rm.on) return;
+      if (!r.ok) { rm.on = false; toast(r.data.error || 'Strecken nicht abrufbar'); }
+      else {
+        if (rm.layer) rm.layer.remove();
+        rm.layer = L.layerGroup((r.data.segs || []).map(([p, prec, ci, ap]) => L.polyline(GB.decodePolyline(p, prec), {
+          color: RM_COL[ci] || '#2563eb', weight: 3.5, opacity: ap ? 0.45 : 0.85, dashArray: ap ? '4 7' : null, interactive: false, lineCap: 'round'
+        }))).addTo(map);
+        rm.info = { km: r.data.km, count: r.data.count };
+        toast((rm.year === 'alle' ? 'Alle Jahre' : rm.year) + ': ' + (r.data.km || 0).toLocaleString('de-DE') + ' km Strecke, ' + (r.data.count || 0).toLocaleString('de-DE') + ' Abschnitte');
+      }
+    } catch (e) { rm.on = false; toast('Strecken nicht abrufbar'); }
+    rm.loading = false; renderTwBox(); if (sheetKind === 'stats') renderSheet();
+  }
+  function hideRoutes() { rm.on = false; if (rm.layer) { rm.layer.remove(); rm.layer = null; } rm.info = null; renderTwBox(); if (sheetKind === 'stats') renderSheet(); }
+
+  /* ---------- Statistik ---------- */
+  const stc = new Map();
+  let stx = null;
+  const nf = (v, d) => (v == null ? '–' : Number(v).toLocaleString('de-DE', { maximumFractionDigits: d == null ? 0 : d }));
+  const durTxt = m => m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : '') : m + ' min';
+  const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  const CAT_DE = { nationalExpress: 'Hochgeschwindigkeit (ICE …)', national: 'Fernverkehr (IC/EC …)', regionalExp: 'Regional-Express', regional: 'Regionalbahn', suburban: 'S-Bahn', subway: 'U-Bahn', tram: 'Straßenbahn', bus: 'Bus', ferry: 'Fähre', taxi: 'Taxi', plane: 'Flugzeug' };
+  // Treibhausgase in g pro Personenkilometer, Umweltbundesamt TREMOD 6.71B (10/2025), Bezugsjahr 2024
+  const UBA = { car: 164, nationalExpress: 26, national: 26, regionalExp: 44, regional: 44, suburban: 44, subway: 42, tram: 42, bus: 90 };
+  function openStats(year) {
+    const y = year || new Date(GB.now()).getFullYear();
+    stx = { year: y, data: null, loading: true, error: null, code: null, metric: (stx && stx.metric) || 'km' };
+    backTo = null; sel = null; station = null; closeLayers();
+    openSheet('stats'); renderSheet(); sBody.scrollTop = 0; setHash('');
+    loadStats(stx);
+  }
+  async function loadStats(x) {
+    const c = stc.get(x.year);
+    if (c && Date.now() - c.at < 10 * 60e3) { x.data = c.data; x.loading = false; renderSheet(); return; }
+    if (tw.me && tw.me.stats === false) { x.loading = false; x.code = 'scope'; renderSheet(); return; }
+    try {
+      const r = await twCall('stats?year=' + x.year);
+      if (stx !== x) return;
+      if (r.ok) { x.data = r.data; stc.set(x.year, { at: Date.now(), data: r.data }); }
+      else { x.error = r.data.error || ('Fehler ' + r.status); x.code = r.data.code || null; }
+    } catch (e) { if (stx === x) x.error = 'Keine Verbindung.'; }
+    if (stx !== x) return;
+    x.loading = false; renderSheet();
+  }
+  function statsHead() {
+    const x = stx, ys = (x.data && x.data.years && x.data.years.length ? x.data.years.map(y => y.year) : []), now = new Date(GB.now()).getFullYear();
+    const years = [...new Set([now, now - 1, ...ys])].filter(y => y <= now).sort((a, b) => b - a).slice(0, 4).reverse();
+    return '<div class="ttl-row"><span class="badge twb">Träwelling</span><div class="ttl"><b>Deine Statistik</b><small>' + (tw.me ? '@' + esc(tw.me.username) + ' · ' : '') + 'Daten von Träwelling</small></div>' +
+      '<button class="x" id="shClose" aria-label="Schließen">×</button></div>' + segHtml('stYear', years.map(y => [String(y), String(y)]), String(x.year));
+  }
+  function barChart(months, metric) {
+    const val = m => metric === 'km' ? m.km : metric === 'trips' ? m.trips : m.minutes / 60;
+    const max = Math.max(1, ...months.map(val)), W = 320, H = 130, bw = W / 12;
+    let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + (H + 18) + '" role="img" aria-label="Monatswerte">';
+    months.forEach((m, i) => {
+      const v = val(m), h = Math.round((v / max) * (H - 16)), x = i * bw + 3;
+      s += '<rect x="' + x.toFixed(1) + '" y="' + (H - h) + '" width="' + (bw - 6).toFixed(1) + '" height="' + Math.max(h, v > 0 ? 2 : 0) + '" rx="3" fill="var(--acc)"><title>' + MON[i] + ': ' + nf(v, metric === 'trips' ? 0 : 1) + '</title></rect>';
+      s += '<text x="' + (x + (bw - 6) / 2).toFixed(1) + '" y="' + (H + 13) + '" text-anchor="middle">' + MON[i][0] + '</text>';
+    });
+    return s + '<text x="0" y="10" class="mx">' + nf(max, metric === 'trips' ? 0 : 0) + (metric === 'km' ? ' km' : metric === 'trips' ? ' Fahrten' : ' h') + '</text></svg>';
+  }
+  const stRow = (a, b) => '<li><span>' + a + '</span><b>' + b + '</b></li>';
+  function statsBody() {
+    const x = stx;
+    if (x.loading) return '<div class="empty"><span class="spin"></span>Statistik wird geladen …</div>';
+    if (x.code === 'scope') return '<div class="cibox warn"><b>Eine Berechtigung fehlt</b><p>Für Statistik, Strecken und Jahresrückblick braucht Gleisblick das Recht „Statistik lesen“. Verbinde dich dafür einmal neu mit Träwelling.</p><button class="act primary" id="stReconnect">Neu verbinden</button></div>';
+    if (!x.data) return '<div class="cibox err">' + esc(x.error || 'Statistik nicht abrufbar.') + '</div><div class="acts"><button class="act" id="stRetry">Erneut versuchen</button></div>';
+    const d = x.data, s = d.sum;
+    if (!s.trips) return '<div class="empty">' + d.year + ' hast du noch keine Fahrten bei Träwelling eingetragen.</div>';
+    const pct = s.measured ? Math.round(s.punctual / s.measured * 100) : null;
+    let h = '<button class="act primary go rvgo" id="stReview">✨ Jahresrückblick ' + d.year + ' ansehen</button>';
+    h += '<div class="tiles">' +
+      '<div><b>' + nf(s.trips) + '</b><span>Fahrten</span></div><div><b>' + nf(s.km) + '</b><span>Kilometer</span></div>' +
+      '<div><b>' + nf(Math.round(s.minutes / 60)) + '</b><span>Stunden unterwegs</span></div><div><b>' + (pct == null ? '–' : pct + ' %') + '</b><span>pünktlich angekommen</span></div>' +
+      '<div><b>' + nf(s.days) + '</b><span>Tage mit Fahrten</span></div><div><b>' + nf(s.stations) + '</b><span>Bahnhöfe</span></div></div>';
+    if (d.prev && d.prev.km) {
+      const dk = Math.round((s.km - d.prev.km) / d.prev.km * 100);
+      h += '<p class="cmp ' + (dk >= 0 ? 'up' : 'down') + '">' + (dk >= 0 ? '▲ ' : '▼ ') + Math.abs(dk) + ' % ' + (dk >= 0 ? 'mehr' : 'weniger') + ' Kilometer als ' + (d.year - 1) + ' (' + nf(d.prev.km) + ' km)</p>';
+    }
+    h += '<h4 class="sec">Pro Monat</h4>' + segHtml('stMetric', [['km', 'Kilometer'], ['trips', 'Fahrten'], ['h', 'Stunden']], x.metric) + barChart(d.months, x.metric);
+    if (d.cats.length) {
+      const mx = Math.max(...d.cats.map(c => c.count));
+      h += '<h4 class="sec">Zugarten</h4><ul class="bars">' + d.cats.map(c => '<li><span>' + esc(CAT_DE[c.name] || c.name) + '</span><i style="width:' + Math.max(4, Math.round(c.count / mx * 100)) + '%"></i><b>' + c.count + '</b></li>').join('') + '</ul>';
+    }
+    const top = (t, arr, fn) => arr.length ? '<h4 class="sec">' + t + '</h4><ol class="toplist">' + arr.map(fn).join('') + '</ol>' : '';
+    h += top('Lieblingsbahnhöfe', d.stations, a => stRow(esc(GB.shortName(a.name)), a.count + '×'));
+    h += top('Lieblingslinien', d.lines, a => stRow(esc(a.name), a.count + '×' + (a.km ? ' · ' + nf(a.km) + ' km' : '')));
+    h += top('Häufigste Strecken', d.routes, a => stRow(esc(GB.shortName(a.from)) + ' → ' + esc(GB.shortName(a.to)), a.count + '×'));
+    h += top('Betreiber', d.operators, a => stRow(esc(a.name), a.count + '×'));
+    const rec = [];
+    if (d.longest) rec.push(stRow('Weiteste Fahrt: ' + esc(d.longest.lineName) + ', ' + esc(GB.shortName(d.longest.from && d.longest.from.name)) + ' → ' + esc(GB.shortName(d.longest.to && d.longest.to.name)), nf(Math.round((d.longest.distance || 0) / 1000)) + ' km'));
+    if (d.longestTime) rec.push(stRow('Längste Fahrzeit: ' + esc(d.longestTime.lineName) + ', ' + esc(GB.shortName(d.longestTime.from && d.longestTime.from.name)) + ' → ' + esc(GB.shortName(d.longestTime.to && d.longestTime.to.name)), durTxt(d.longestTime.duration || 0)));
+    const dl = d.mostDelayed && d.mostDelayed.to ? Math.round(((isoMs(d.mostDelayed.to.arr) || 0) - (isoMs(d.mostDelayed.to.arrPlan) || 0)) / 60e3) : 0;
+    if (dl > 0) rec.push(stRow('Größte Verspätung: ' + esc(d.mostDelayed.lineName) + ' nach ' + esc(GB.shortName(d.mostDelayed.to.name)), '+' + dl + ' min'));
+    if (rec.length) h += '<h4 class="sec">Rekorde</h4><ol class="toplist">' + rec.join('') + '</ol>';
+    h += '<h4 class="sec">Karte</h4><div class="acts">' +
+      (rm.on && rm.year === String(d.year) ? '<button class="act" aria-pressed="true" id="stRoutesOff">' + (rm.loading ? '<span class="spin"></span>' : '') + 'Strecken ' + d.year + ' ausblenden</button>'
+        : '<button class="act" id="stRoutes">Gefahrene Strecken ' + d.year + ' zeigen</button>') +
+      (rm.on && rm.year === 'alle' ? '<button class="act" aria-pressed="true" id="stRoutesOff">Alle Strecken ausblenden</button>' : '<button class="act" id="stRoutesAll">Alle Jahre zeigen</button>') + '</div>';
+    return h + '<p class="hint">Daten von Träwelling. Pünktlich zählt dort eine Ankunft mit höchstens wenigen Minuten Verspätung.</p>';
+  }
+
+  /* ---------- Jahresrückblick ---------- */
+  const ILL = {
+    train: '<svg viewBox="0 0 260 140" aria-hidden="true"><rect x="0" y="118" width="260" height="5" rx="2" fill="#fff" opacity=".45"/><rect x="0" y="126" width="260" height="3" rx="1.5" fill="#fff" opacity=".25"/>' +
+      '<path d="M10 104H214q34 0 34-20 0-14-28-27l-30-14H28Q10 43 10 61Z" fill="#fff"/><path d="M26 55H186l24 11H26Z" fill="#0f172a" opacity=".85"/>' +
+      '<path d="M60 55v11M96 55v11M132 55v11M168 55v11" stroke="#fff" stroke-width="3"/><rect x="10" y="86" width="236" height="6" fill="#ef4444"/>' +
+      '<g fill="#0f172a"><circle cx="46" cy="108" r="9"/><circle cx="72" cy="108" r="9"/><circle cx="168" cy="108" r="9"/><circle cx="194" cy="108" r="9"/></g></svg>',
+    ticket: '<svg viewBox="0 0 220 140" aria-hidden="true"><path d="M30 25h160a10 10 0 0 0 10 10v20a15 15 0 0 0 0 30v20a10 10 0 0 0-10 10H30a10 10 0 0 0-10-10V85a15 15 0 0 0 0-30V35a10 10 0 0 0 10-10Z" fill="#fff"/>' +
+      '<path d="M150 30v80" stroke="#0f172a" stroke-width="3" stroke-dasharray="6 6" opacity=".4"/><path d="M46 70l18 18 34-38" fill="none" stroke="#16a34a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<rect x="162" y="50" width="22" height="40" rx="4" fill="#0f172a" opacity=".15"/></svg>',
+    clock: '<svg viewBox="0 0 200 150" aria-hidden="true"><circle cx="100" cy="78" r="60" fill="#fff"/><circle cx="100" cy="78" r="60" fill="none" stroke="#0f172a" stroke-width="5" opacity=".2"/>' +
+      '<g stroke="#0f172a" stroke-width="4" stroke-linecap="round"><path d="M100 26v10M100 120v10M48 78h10M142 78h10"/></g><path d="M100 78V44M100 78l26 16" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>' +
+      '<circle cx="100" cy="78" r="6" fill="#ef4444"/><rect x="88" y="6" width="24" height="12" rx="4" fill="#fff"/></svg>',
+    film: '<svg viewBox="0 0 240 150" aria-hidden="true"><g transform="rotate(-8 120 75)"><rect x="20" y="30" width="200" height="90" rx="8" fill="#0f172a"/>' +
+      '<g fill="#fff">' + [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => '<rect x="' + (30 + i * 21) + '" y="37" width="11" height="9" rx="2"/><rect x="' + (30 + i * 21) + '" y="104" width="11" height="9" rx="2"/>').join('') + '</g>' +
+      '<rect x="34" y="52" width="80" height="46" rx="4" fill="#fde68a"/><rect x="126" y="52" width="80" height="46" rx="4" fill="#fca5a5"/><path d="M64 63l20 12-20 12Z" fill="#0f172a"/></g></svg>',
+    globe: '<svg viewBox="0 0 220 150" aria-hidden="true"><ellipse cx="110" cy="75" rx="100" ry="30" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round" opacity=".8"/>' +
+      '<circle cx="110" cy="75" r="56" fill="#38bdf8"/><path d="M78 40q18 8 14 26-10 6-4 18 14 4 8 20-16-2-26-16-6-26 8-48ZM120 30q26 10 36 34-14 4-10 20-16 6-22-8-14-6-4-22Z" fill="#4ade80"/>' +
+      '<g fill="none" stroke="#fff" stroke-width="2" opacity=".55"><ellipse cx="110" cy="75" rx="22" ry="56"/><path d="M54 75h112M62 48h96M62 102h96"/></g><circle cx="200" cy="82" r="7" fill="#fff"/></svg>',
+    moon: '<svg viewBox="0 0 220 150" aria-hidden="true"><g fill="#fff"><circle cx="30" cy="30" r="2"/><circle cx="190" cy="20" r="2.5"/><circle cx="170" cy="120" r="2"/><circle cx="40" cy="120" r="1.6"/><circle cx="200" cy="70" r="1.6"/></g>' +
+      '<path d="M128 18a58 58 0 1 0 44 92 50 50 0 1 1-44-92Z" fill="#fde68a"/><g fill="#eab308" opacity=".45"><circle cx="100" cy="60" r="8"/><circle cx="112" cy="96" r="6"/><circle cx="84" cy="98" r="4"/></g></svg>',
+    station: '<svg viewBox="0 0 240 150" aria-hidden="true"><rect x="30" y="58" width="180" height="76" rx="4" fill="#fff"/><path d="M20 62L120 18l100 44Z" fill="#fff"/><path d="M20 62L120 18l100 44" fill="none" stroke="#0f172a" stroke-width="4" opacity=".2"/>' +
+      '<circle cx="120" cy="48" r="13" fill="#0f172a"/><path d="M120 48v-8M120 48l6 3" stroke="#fff" stroke-width="3" stroke-linecap="round"/>' +
+      '<g fill="#0f172a" opacity=".85"><path d="M48 134v-40a14 14 0 0 1 28 0v40ZM106 134v-46a14 14 0 0 1 28 0v46ZM164 134v-40a14 14 0 0 1 28 0v40Z"/></g></svg>',
+    trophy: '<svg viewBox="0 0 200 150" aria-hidden="true"><path d="M60 18h80v30a40 40 0 0 1-80 0Z" fill="#fde047"/><path d="M60 26H38q0 34 28 40M140 26h22q0 34-28 40" fill="none" stroke="#fde047" stroke-width="8"/>' +
+      '<rect x="92" y="86" width="16" height="22" fill="#facc15"/><rect x="66" y="108" width="68" height="16" rx="4" fill="#fff"/><path d="M100 30l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2Z" fill="#fff"/></svg>',
+    leaf: '<svg viewBox="0 0 220 150" aria-hidden="true"><path d="M40 120C40 50 100 18 190 22c4 84-50 112-120 104" fill="#4ade80"/><path d="M48 118C90 80 120 64 170 40" fill="none" stroke="#166534" stroke-width="5" stroke-linecap="round"/>' +
+      '<text x="96" y="112" font-size="26" font-weight="800" fill="#14532d" font-family="system-ui,sans-serif">CO₂</text></svg>',
+    chart: '<svg viewBox="0 0 220 150" aria-hidden="true"><g fill="#fff"><rect x="30" y="90" width="28" height="40" rx="4" opacity=".6"/><rect x="72" y="70" width="28" height="60" rx="4" opacity=".75"/><rect x="114" y="52" width="28" height="78" rx="4" opacity=".9"/><rect x="156" y="28" width="28" height="102" rx="4"/></g>' +
+      '<path d="M26 76l46-22 40 10 64-46" fill="none" stroke="#fde047" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M166 14l14 4-4 14" fill="none" stroke="#fde047" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    late: '<svg viewBox="0 0 200 150" aria-hidden="true"><circle cx="100" cy="78" r="56" fill="#fff"/><path d="M100 78V40" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/><path d="M100 78l30 22" stroke="#ef4444" stroke-width="7" stroke-linecap="round"/>' +
+      '<path d="M100 22a56 56 0 0 1 48 28" fill="none" stroke="#ef4444" stroke-width="10" stroke-linecap="round" opacity=".7"/><text x="140" y="140" font-size="28" font-weight="900" fill="#fff" font-family="system-ui,sans-serif">+</text></svg>'
+  };
+  const rv = { i: 0, slides: [], timer: null, year: 0, data: null };
+  function reviewSlides(d) {
+    const s = d.sum, y = d.year, out = [], h = s.minutes / 60;
+    const pick = (a, b) => (a != null ? a : b);
+    out.push({ bg: ['#312e81', '#be123c'], ill: 'train', kicker: 'Dein Bahnjahr', big: String(y), text: tw.me ? '@' + tw.me.username + ', schauen wir zurück!' : 'Schauen wir zurück!', sub: 'Tippe rechts für weiter, links für zurück.' });
+    out.push({ bg: ['#0f766e', '#1e3a8a'], ill: 'ticket', kicker: 'Eingestiegen', big: nf(s.trips) + '×', text: 'An ' + nf(s.days) + ' Tagen warst du mit Bus und Bahn unterwegs.', sub: nf(s.stations) + ' verschiedene Bahnhöfe, ' + nf(s.lines) + ' Linien.' });
+    if (s.minutes) {
+      const films = s.minutes / 120, games = s.minutes / 90, days = s.minutes / 1440;
+      out.push({ bg: ['#7c2d12', '#db2777'], ill: 'film', kicker: 'Zeit unterwegs', big: nf(s.minutes) + ' Min', text: 'Das sind ' + nf(h, 0) + ' Stunden – so lange wie ' + nf(films, films < 10 ? 1 : 0) + ' Kinofilme am Stück.',
+        sub: 'Oder ' + nf(games, 0) + ' Fußballspiele. Zusammen ' + nf(days, 1) + ' Tage und Nächte im Zug.' });
+    }
+    if (s.km) {
+      const earth = s.km / 40075, moon = s.km / 384400 * 100;
+      out.push({ bg: ['#0c4a6e', '#0891b2'], ill: 'globe', kicker: 'Gefahrene Strecke', big: nf(s.km) + ' km',
+        text: earth >= 1 ? 'Damit bist du ' + nf(earth, 1) + '-mal um die Erde gefahren.' : 'Damit hast du ' + nf(earth * 100, 0) + ' % einer Reise um die Erde geschafft.',
+        sub: 'Im Schnitt ' + nf(s.km / Math.max(1, s.trips), 0) + ' km pro Fahrt.' });
+      out.push({ bg: ['#1e1b4b', '#4c1d95'], ill: 'moon', kicker: 'Bis zum Mond?', big: nf(moon, moon < 10 ? 1 : 0) + ' %', text: 'So viel vom Weg zum Mond hättest du mit deinen Kilometern geschafft.', sub: 'Bis dorthin sind es rund 384.400 km.' });
+    }
+    if (s.measured) {
+      const pct = Math.round(s.punctual / s.measured * 100);
+      out.push({ bg: pct >= 70 ? ['#14532d', '#0d9488'] : ['#7f1d1d', '#c2410c'], ill: 'late', kicker: 'Pünktlichkeit', big: pct + ' %', text: 'deiner Ankünfte waren pünktlich.',
+        sub: s.delay ? 'Insgesamt ' + nf(s.delay) + ' Minuten Verspätung – ' + nf(s.delay / 60, 1) + ' Stunden extra Zeit zum Lesen.' : 'Kaum Verspätung. Glückwunsch!' });
+    }
+    if (d.stations[0]) out.push({ bg: ['#9a3412', '#ca8a04'], ill: 'station', kicker: 'Dein Lieblingsbahnhof', big: GB.shortName(d.stations[0].name), bigSmall: true, text: nf(d.stations[0].count) + '-mal warst du hier.', sub: d.stations[1] ? 'Danach: ' + d.stations.slice(1, 3).map(x => GB.shortName(x.name) + ' (' + x.count + '×)').join(', ') : '' });
+    if (d.lines[0]) out.push({ bg: ['#1d4ed8', '#7c3aed'], ill: 'train', kicker: 'Deine Linie des Jahres', big: d.lines[0].name, bigSmall: true, text: nf(d.lines[0].count) + ' Fahrten' + (d.lines[0].km ? ', ' + nf(d.lines[0].km) + ' km' : '') + '.', sub: d.operators[0] ? 'Am häufigsten unterwegs mit ' + d.operators[0].name + '.' : '' });
+    if (d.longest && d.longest.distance) out.push({ bg: ['#713f12', '#b45309'], ill: 'trophy', kicker: 'Weiteste Fahrt', big: nf(Math.round(d.longest.distance / 1000)) + ' km',
+      text: (d.longest.lineName ? d.longest.lineName + ': ' : '') + GB.shortName(d.longest.from && d.longest.from.name) + ' → ' + GB.shortName(d.longest.to && d.longest.to.name), sub: d.longest.duration ? 'Fahrzeit ' + durTxt(d.longest.duration) + '.' : '' });
+    // Klima: grobe Schätzung, gewichtet nach Fahrzeit je Zugart
+    const catMin = d.cats.reduce((a, c) => a + (UBA[c.name] != null ? c.minutes : 0), 0);
+    if (s.km && catMin) {
+      const f = d.cats.reduce((a, c) => a + (UBA[c.name] != null ? UBA[c.name] * c.minutes : 0), 0) / catMin;
+      const kg = s.km * (UBA.car - f) / 1000;
+      if (kg > 1) out.push({ bg: ['#065f46', '#15803d'], ill: 'leaf', kicker: 'Fürs Klima', big: kg >= 1000 ? nf(kg / 1000, 1) + ' t' : nf(kg) + ' kg', text: 'Treibhausgase weniger als mit dem Auto – grob geschätzt.',
+        sub: 'Mit Durchschnittswerten des Umweltbundesamts (2024): Auto 164 g, Bahn je nach Zugart 26–44 g pro Personen-km.' });
+    }
+    if (d.prev && d.prev.km) {
+      const dk = Math.round((s.km - d.prev.km) / d.prev.km * 100), dt = d.prev.trips ? Math.round((s.trips - d.prev.trips) / d.prev.trips * 100) : null;
+      out.push({ bg: ['#312e81', '#0369a1'], ill: 'chart', kicker: 'Im Vergleich zu ' + (y - 1), big: (dk >= 0 ? '+' : '−') + Math.abs(dk) + ' %', text: (dk >= 0 ? 'mehr' : 'weniger') + ' Kilometer als im Vorjahr (' + nf(d.prev.km) + ' km).',
+        sub: dt != null ? 'Fahrten: ' + (dt >= 0 ? '+' : '−') + Math.abs(dt) + ' % (' + nf(d.prev.trips) + ' → ' + nf(s.trips) + ').' : '' });
+    }
+    out.push({ bg: ['#be123c', '#312e81'], ill: 'train', kicker: 'Dein Jahr in Zahlen', summary: true });
+    return out;
+  }
+  function openReview(d) {
+    rv.data = d; rv.year = d.year; rv.slides = reviewSlides(d); rv.i = 0;
+    $('#review').hidden = false; renderReview();
+    try { history.pushState({ rv: 1 }, ''); } catch (e) { /* egal */ }
+  }
+  function closeReview(fromPop) { clearTimeout(rv.timer); if ($('#review').hidden) return; $('#review').hidden = true; if (!fromPop && history.state && history.state.rv) { try { history.back(); } catch (e) { /* egal */ } } }
+  function renderReview() {
+    clearTimeout(rv.timer);
+    const sl = rv.slides[rv.i], d = rv.data, s = d.sum, last = rv.i === rv.slides.length - 1;
+    let body;
+    if (sl.summary) {
+      const pct = s.measured ? Math.round(s.punctual / s.measured * 100) + ' %' : '–';
+      body = '<div class="rv-ill small">' + ILL.train + '</div><div class="rv-kicker">' + esc(sl.kicker) + ' · ' + d.year + '</div>' +
+        '<div class="rv-grid"><div><b>' + nf(s.km) + '</b><span>Kilometer</span></div><div><b>' + nf(s.trips) + '</b><span>Fahrten</span></div>' +
+        '<div><b>' + nf(Math.round(s.minutes / 60)) + '</b><span>Stunden</span></div><div><b>' + pct + '</b><span>pünktlich</span></div></div>' +
+        (d.stations[0] ? '<p class="rv-text">Lieblingsbahnhof: <b>' + esc(GB.shortName(d.stations[0].name)) + '</b></p>' : '') +
+        '<div class="rv-btns"><button class="rv-share" id="rvShare">Als Bild teilen</button><button class="rv-close2" id="rvClose2">Fertig</button></div>';
+    } else {
+      body = '<div class="rv-ill">' + ILL[sl.ill] + '</div><div class="rv-kicker">' + esc(sl.kicker) + '</div>' +
+        '<div class="rv-big' + (sl.bigSmall ? ' sm' : '') + '">' + esc(sl.big) + '</div><p class="rv-text">' + esc(sl.text) + '</p>' + (sl.sub ? '<p class="rv-sub">' + esc(sl.sub) + '</p>' : '');
+    }
+    $('#review').innerHTML = '<div class="rv-card" style="--b1:' + sl.bg[0] + ';--b2:' + sl.bg[1] + '">' +
+      '<div class="rv-prog">' + rv.slides.map((x, i) => '<i class="' + (i < rv.i ? 'done' : i === rv.i ? 'now' : '') + '"></i>').join('') + '</div>' +
+      '<button class="rv-x" id="rvClose" aria-label="Rückblick schließen">×</button>' +
+      '<div class="rv-body">' + body + '</div>' +
+      (last ? '' : '<button class="rv-nav prev" data-rv="-1" aria-label="Zurück"></button><button class="rv-nav next" data-rv="1" aria-label="Weiter"></button>') + '</div>';
+    if (!last) rv.timer = setTimeout(() => { if (!$('#review').hidden) { rv.i++; renderReview(); } }, 7000);
+  }
+  $('#review').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'rvClose' || b.id === 'rvClose2') { closeReview(); return; }
+    if (b.id === 'rvShare') { shareReview(); return; }
+    if (b.dataset.rv) { rv.i = Math.max(0, Math.min(rv.slides.length - 1, rv.i + +b.dataset.rv)); renderReview(); }
+  });
+  document.addEventListener('keydown', e => {
+    if ($('#review').hidden) return;
+    if (e.key === 'Escape') closeReview();
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { rv.i = Math.max(0, Math.min(rv.slides.length - 1, rv.i + (e.key === 'ArrowRight' ? 1 : -1))); renderReview(); }
+  });
+  window.addEventListener('popstate', () => { if (!$('#review').hidden) closeReview(true); });
+
+  /* Bild zum Teilen (1080 × 1350), nur mit eigenen Zeichnungen – keine fremden Bilder */
+  function reviewImage() {
+    const d = rv.data, s = d.sum, cv2 = document.createElement('canvas'), W = 1080, H = 1350;
+    cv2.width = W; cv2.height = H;
+    const c = cv2.getContext('2d'), F = (w, px) => w + ' ' + px + 'px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+    const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#312e81'); g.addColorStop(1, '#be123c');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.globalAlpha = 0.08; c.fillStyle = '#fff';
+    for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(W * (0.1 + i * 0.18), H * (0.15 + (i % 3) * 0.3), 140 + i * 20, 0, Math.PI * 2); c.fill(); }
+    c.globalAlpha = 1;
+    // Zug aus dem Rückblick-Bild
+    c.save(); c.translate(130, 120); c.scale(3.2, 3.2);
+    c.fillStyle = 'rgba(255,255,255,.45)'; c.fillRect(0, 118, 260, 5);
+    c.fillStyle = '#fff'; c.fill(new Path2D('M10 104H214q34 0 34-20 0-14-28-27l-30-14H28Q10 43 10 61Z'));
+    c.fillStyle = 'rgba(15,23,42,.85)'; c.fill(new Path2D('M26 55H186l24 11H26Z'));
+    c.fillStyle = '#ef4444'; c.fillRect(10, 86, 236, 6);
+    c.fillStyle = '#0f172a'; for (const x of [46, 72, 168, 194]) { c.beginPath(); c.arc(x, 108, 9, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+    c.fillStyle = '#fff'; c.textAlign = 'center';
+    c.font = F('600', 44); c.fillText('Mein Bahnjahr', W / 2, 600);
+    c.font = F('900', 150); c.fillText(String(d.year), W / 2, 740);
+    if (tw.me) { c.font = F('600', 40); c.globalAlpha = 0.85; c.fillText('@' + tw.me.username, W / 2, 800); c.globalAlpha = 1; }
+    const pct = s.measured ? Math.round(s.punctual / s.measured * 100) + ' %' : '–';
+    const box = [[nf(s.km), 'Kilometer'], [nf(s.trips), 'Fahrten'], [nf(Math.round(s.minutes / 60)), 'Stunden'], [pct, 'pünktlich']];
+    box.forEach(([v, l], i) => {
+      const x = i % 2 ? W * 0.72 : W * 0.28, y = 930 + Math.floor(i / 2) * 170;
+      c.font = F('800', 76); c.fillText(v, x, y); c.font = F('600', 34); c.globalAlpha = 0.8; c.fillText(l, x, y + 48); c.globalAlpha = 1;
+    });
+    c.font = F('600', 36);
+    const films = s.minutes / 120;
+    if (s.minutes) c.fillText('= ' + nf(films, films < 10 ? 1 : 0) + ' Kinofilme am Stück · ' + nf(s.km / 40075 * 100, 0) + ' % um die Erde', W / 2, 1255);
+    c.font = F('500', 28); c.globalAlpha = 0.7; c.fillText('Gleisblick · Daten von Träwelling', W / 2, 1310); c.globalAlpha = 1;
+    return new Promise(res => cv2.toBlob(res, 'image/png'));
+  }
+  async function shareReview() {
+    try {
+      const blob = await reviewImage(), name = 'bahnjahr-' + rv.year + '.png';
+      const file = new File([blob], name, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Mein Bahnjahr ' + rv.year }); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      toast('Bild gespeichert');
+    } catch (e) { if (!e || e.name !== 'AbortError') toast('Teilen nicht möglich'); }
+  }
+
+  /* ---------- Verbindungssuche (Transitous-Routing) ---------- */
+  const RT_MODES = { alle: 'TRANSIT', bahn: 'RAIL,TRAM', nah: 'REGIONAL_RAIL,SUBURBAN,SUBWAY,TRAM,BUS,FERRY' };
+  const rtSaved = store.get('route', {}) || {};
+  const rt = { from: rtSaved.from || null, to: rtSaved.to || null, modes: rtSaved.modes || 'alle', slack: !!rtSaved.slack, when: 'now', time: '',
+    list: null, loading: false, error: null, detail: -1, prev: null, next: null, seq: 0, ver: 1, drawn: 0, sug: [], sugFor: null, sugSeq: 0, layer: null };
+  const localIso = ms => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  function openRoute(o) {
+    o = o || {};
+    if (o.from) rt.from = o.from;
+    if (o.to) rt.to = o.to;
+    if (o.from || o.to) { rt.list = null; rt.detail = -1; rt.error = null; }
+    if (!rt.from && !o.keep) rt.from = null;
+    closeResults(); closeLayers(); q.blur();
+    backTo = null; sel = null; station = null;
+    openSheet('route'); rt.ver++; renderSheet(); sBody.scrollTop = 0; setHash('');
+    if (rt.detail >= 0) drawRouteLayer(rt.list[rt.detail]);
+    if (o.search && rt.from && rt.to) searchRoute();
+  }
+  const placeParam = p => (p.id ? p.id : (+p.lat).toFixed(6) + ',' + (+p.lon).toFixed(6));
+  async function searchRoute(cursor) {
+    if (!rt.from || !rt.to) { rt.error = 'Bitte Start und Ziel wählen.'; rt.ver++; renderSheet(); return; }
+    store.set('route', { from: rt.from.id ? rt.from : null, to: rt.to.id ? rt.to : null, modes: rt.modes, slack: rt.slack });
+    const my = ++rt.seq;
+    rt.loading = true; rt.error = null; rt.detail = -1; clearRouteLayer(); rt.ver++; renderSheet();
+    const qs = new URLSearchParams({ fromPlace: placeParam(rt.from), toPlace: placeParam(rt.to), transitModes: RT_MODES[rt.modes] || 'TRANSIT', language: 'de' });
+    const t = rt.when === 'now' ? NaN : Date.parse(rt.time);
+    if (!isNaN(t)) qs.set('time', new Date(t).toISOString());
+    if (rt.when === 'arr' && !isNaN(t)) qs.set('arriveBy', 'true');
+    if (rt.slack) qs.set('additionalTransferTime', '5');
+    if (cursor) qs.set('pageCursor', cursor);
+    try {
+      const d = await getJSON(API + '/v6/plan?' + qs.toString());
+      if (my !== rt.seq) return;
+      rt.list = (d.itineraries || []).filter(it => (it.legs || []).some(l => l.mode !== 'WALK'))
+        .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
+      rt.prev = d.previousPageCursor || null; rt.next = d.nextPageCursor || null;
+    } catch (e) { if (my === rt.seq) { rt.error = 'Keine Verbindung zu Transitous. Bitte noch einmal versuchen.'; rt.list = null; } }
+    if (my !== rt.seq) return;
+    rt.loading = false; rt.ver++; renderSheet(); sBody.scrollTop = 0;
+  }
+  const tms = s => (s ? Date.parse(s) : null);
+  const legDelay = (real, plan) => { const r = tms(real), p = tms(plan); return r != null && p != null ? Math.round((r - p) / 60e3) : 0; };
+  const delayEm = m => (m >= 1 ? ' <em class="late">+' + m + '</em>' : '');
+  const durOf = ms => { const m = Math.round(ms / 60e3); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; };
+  const transitLegs = it => it.legs.filter(l => l.mode !== 'WALK');
+  function transfers(it) {
+    const tl = transitLegs(it), out = [];
+    for (let i = 1; i < tl.length; i++) {
+      const a = tl[i - 1], b = tl[i], min = Math.round((tms(b.startTime) - tms(a.endTime)) / 60e3);
+      out.push({ min, at: a.to.name, from: a.to.track || a.to.scheduledTrack || '', to: b.from.track || b.from.scheduledTrack || '' });
+    }
+    return out;
+  }
+  function legBadge(l) {
+    const c = GB.CATS[GB.MODE_CAT[l.mode]] || { color: '#64748b' };
+    return '<span class="badge" style="--c:' + c.color + '">' + esc(l.displayName || l.routeShortName || l.tripShortName || l.mode) + '</span>';
+  }
+  function routeHead() {
+    return (rt.detail >= 0 ? '<button class="back" id="rtBack">← Alle Verbindungen</button>' : '') +
+      '<div class="ttl-row"><span class="badge st">' + ROUTE_ICON + '</span><div class="ttl"><b>Verbindung suchen</b><small>Echtzeit von Transitous, soweit verfügbar</small></div>' +
+      '<button class="x" id="shClose" aria-label="Schließen">×</button></div>';
+  }
+  function routeBody() {
+    if (rt.detail >= 0 && rt.list && rt.list[rt.detail]) return routeDetail(rt.list[rt.detail]);
+    const field = (k, label, p) => '<div class="rt-f"><label for="rt_' + k + '">' + label + '</label><input id="rt_' + k + '" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Bahnhof oder Haltestelle" value="' + esc(p ? p.name : '') + '"></div>';
+    let h = '<div class="rt-form">' + field('from', 'Von', rt.from) + '<button class="rt-swap" id="rtSwap" aria-label="Start und Ziel tauschen">⇅</button>' + field('to', 'Nach', rt.to) + '</div>' +
+      '<div id="rtSug" class="rt-sug"></div>' +
+      segHtml('rtWhen', [['now', 'Jetzt'], ['dep', 'Abfahrt'], ['arr', 'Ankunft']], rt.when) +
+      (rt.when !== 'now' ? '<input class="rt-time" id="rtTime" type="datetime-local" value="' + esc(rt.time || localIso(GB.now())) + '">' : '') +
+      segHtml('rtModes', [['alle', 'Alles'], ['bahn', 'Nur Züge'], ['nah', 'Nahverkehr']], rt.modes) +
+      '<div class="chips" style="margin-top:6px"><button class="chip" id="rtSlack" aria-pressed="' + rt.slack + '">+5 Min zum Umsteigen</button></div>' +
+      '<button class="act primary rtgo" id="rtGo"' + (rt.loading ? ' disabled' : '') + '>' + (rt.loading ? '<span class="spin"></span>Suche läuft …' : 'Verbindungen suchen') + '</button>';
+    if (rt.modes === 'nah') h += '<p class="hint">Nahverkehr: ohne ICE, IC und Fernbusse, etwa für das Deutschlandticket.</p>';
+    if (rt.error) h += '<div class="cibox err">' + esc(rt.error) + '</div>';
+    if (rt.list) {
+      if (!rt.list.length) h += '<div class="empty">Keine Verbindung gefunden. Andere Zeit oder Optionen versuchen.</div>';
+      else {
+        h += (rt.prev ? '<button class="lnk" id="rtPrev">↑ Frühere Verbindungen</button>' : '') + '<div class="itins">';
+        rt.list.forEach((it, i) => {
+          const tl = transitLegs(it), f = tl[0], l = tl[tl.length - 1], tr = transfers(it);
+          const tight = tr.some(x => x.min < 4), cx = it.legs.some(x => x.cancelled);
+          h += '<button class="itin' + (cx ? ' cxl' : '') + '" data-it="' + i + '"><div class="it-t"><b>' + fmt(tms(f.scheduledStartTime || f.startTime)) + '</b>' + delayEm(legDelay(f.startTime, f.scheduledStartTime)) +
+            ' → <b>' + fmt(tms(l.scheduledEndTime || l.endTime)) + '</b>' + delayEm(legDelay(l.endTime, l.scheduledEndTime)) + '<span class="it-d">' + durOf(tms(it.endTime) - tms(it.startTime)) + ' · ' +
+            (it.transfers ? it.transfers + (it.transfers === 1 ? ' Umstieg' : ' Umstiege') : 'direkt') + '</span></div>' +
+            '<div class="it-legs">' + tl.map(legBadge).join('<i>›</i>') + '</div>' +
+            '<div class="it-f">ab ' + esc(GB.shortName(f.from.name)) + (f.from.track || f.from.scheduledTrack ? ', Gl. ' + esc(f.from.track || f.from.scheduledTrack) : '') +
+            (cx ? ' · <b class="bad">Teil fällt aus</b>' : tight ? ' · <b class="warn">knapper Umstieg</b>' : '') + '</div></button>';
+        });
+        h += '</div>' + (rt.next ? '<button class="lnk" id="rtNext">↓ Spätere Verbindungen</button>' : '');
+      }
+    }
+    return h;
+  }
+  function routeDetail(it) {
+    const tl = transitLegs(it), tr = transfers(it);
+    let h = '<div class="it-sum"><b>' + durOf(tms(it.endTime) - tms(it.startTime)) + '</b> · ' +
+      (it.transfers ? it.transfers + (it.transfers === 1 ? ' Umstieg' : ' Umstiege') : 'direkt') + ' · Ankunft voraussichtlich ' + fmt(tms(it.endTime)) + '</div><ol class="legs">';
+    let ti = 0, walk = 0;
+    const firstT = it.legs.findIndex(l => l.mode !== 'WALK'), lastT = it.legs.length - 1 - [...it.legs].reverse().findIndex(l => l.mode !== 'WALK');
+    it.legs.forEach((l, i) => {
+      if (l.mode === 'WALK') {
+        const m = Math.max(1, Math.round((l.duration || (tms(l.endTime) - tms(l.startTime)) / 1000) / 60));
+        if (i > firstT && i < lastT) { walk += m; return; }   // Fußweg beim Umsteigen: steht in der Umstiegszeile
+        if (m <= 1 && !(l.distance > 120)) return;
+        h += '<li class="lg walk">🚶 Fußweg ' + m + ' Min' + (l.distance ? ' · ' + Math.round(l.distance / 10) * 10 + ' m' : '') + '</li>';
+        return;
+      }
+      if (ti > 0) {
+        const x = tr[ti - 1];
+        h += '<li class="lg chg ' + (x.min < 4 ? 'tight' : '') + '">↔ Umstieg in ' + esc(GB.shortName(x.at)) + ': ' + x.min + ' Min' + (x.from && x.to && x.from !== x.to ? ' (Gl. ' + esc(x.from) + ' → ' + esc(x.to) + ')' : '') +
+          (walk ? ', davon ' + walk + ' Min Fußweg' : '') + (x.min < 4 ? ' – knapp' : '') + '</li>';
+        walk = 0;
+      }
+      ti++;
+      const n = (l.intermediateStops || []).length, ft = l.from.track || l.from.scheduledTrack, tt = l.to.track || l.to.scheduledTrack;
+      h += '<li class="lg tr' + (l.cancelled ? ' cxl' : '') + '"><div class="lg-h">' + legBadge(l) + '<span>→ ' + esc(GB.shortName(l.headsign || (l.tripTo && l.tripTo.name) || l.to.name)) + '</span></div>' +
+        '<div class="lg-st"><b>' + fmt(tms(l.scheduledStartTime || l.startTime)) + '</b>' + delayEm(legDelay(l.startTime, l.scheduledStartTime)) + ' <span>' + esc(GB.shortName(l.from.name)) + '</span>' + (ft ? '<span class="trk">Gl. ' + esc(ft) + '</span>' : '') + '</div>' +
+        '<div class="lg-mid">' + (n ? n + (n === 1 ? ' Zwischenhalt' : ' Zwischenhalte') + ' · ' : '') + durOf(tms(l.endTime) - tms(l.startTime)) + (l.agencyName ? ' · ' + esc(l.agencyName) : '') + (l.cancelled ? ' · <b class="bad">fällt aus</b>' : '') + '</div>' +
+        '<div class="lg-st"><b>' + fmt(tms(l.scheduledEndTime || l.endTime)) + '</b>' + delayEm(legDelay(l.endTime, l.scheduledEndTime)) + ' <span>' + esc(GB.shortName(l.to.name)) + '</span>' + (tt ? '<span class="trk">Gl. ' + esc(tt) + '</span>' : '') + '</div>' +
+        (l.tripId ? '<div class="acts"><button class="act" data-lgtrain="' + i + '">Zug ansehen</button>' + (tw.me ? '<button class="act twa" data-lgci="' + i + '">Einchecken</button>' : '') +
+          '<button class="act" data-lgwk="' + i + '">' + BELL.replace('width="22" height="22"', 'width="16" height="16"') + 'Wecker</button></div>' : '') + '</li>';
+    });
+    return h + '</ol><p class="hint">Gestrichelt auf der Karte: Fußwege. Zeiten mit Echtzeit, soweit die Verkehrsunternehmen sie liefern.</p>';
+  }
+  function clearRouteLayer() { if (rt.layer) { rt.layer.remove(); rt.layer = null; } }
+  function drawRouteLayer(it) {
+    clearRouteLayer();
+    if (!it || typeof L.polyline !== 'function') return;
+    const parts = [], all = [];
+    for (const l of it.legs) {
+      const g = l.legGeometry;
+      const pts = g && g.points ? GB.decodePolyline(g.points, g.precision == null ? 6 : g.precision) : [[l.from.lat, l.from.lon], [l.to.lat, l.to.lon]];
+      if (pts.length < 2) continue;
+      all.push(...pts);
+      const walk = l.mode === 'WALK', c = walk ? '#64748b' : ((GB.CATS[GB.MODE_CAT[l.mode]] || { color: '#2563eb' }).color);
+      parts.push(L.polyline(pts, { color: c, weight: walk ? 4 : 6, opacity: 0.9, dashArray: walk ? '2 8' : null, lineCap: 'round', interactive: false }));
+    }
+    rt.layer = L.layerGroup(parts).addTo(map);
+    if (all.length && typeof map.fitBounds === 'function' && typeof L.latLngBounds === 'function') {
+      const r = sheet.getBoundingClientRect(), s = map.getSize(), side = r.width < s.x * 0.8;
+      map.fitBounds(L.latLngBounds(all), { paddingTopLeft: [side ? r.right + 20 : 20, 80], paddingBottomRight: [20, side ? 20 : Math.max(20, s.y - r.top + 20)], maxZoom: 13 });
+    }
+  }
+  // Vorschläge beim Tippen (ohne das Fenster neu zu zeichnen, damit die Tastatur offen bleibt)
+  let rtSugT = null;
+  function renderRouteSug() {
+    const el = $('#rtSug'); if (!el) return;
+    if (!rt.sugFor) { el.innerHTML = ''; return; }
+    const favSt = favs.filter(f => f.type === 'st').slice(0, 4).map(f => ({ name: f.name, id: f.stopId, fav: true }));
+    const list = rt.sug.length ? rt.sug : favSt;
+    el.innerHTML = (rt.sugFor === 'from' && navigator.geolocation ? '<button class="rt-s" data-rtgeo="1">📍 Mein Standort</button>' : '') +
+      list.map((m, i) => '<button class="rt-s" data-rts="' + i + '">' + (m.fav ? '★ ' : '') + esc(m.name) + (m.area ? '<small>' + esc(m.area) + '</small>' : '') + '</button>').join('');
+    rt.sugList = list;
+  }
+  sheet.addEventListener('input', e => {
+    if (sheetKind !== 'route') return;
+    const id = e.target.id;
+    if (id === 'rt_from' || id === 'rt_to') {
+      const k = id === 'rt_from' ? 'from' : 'to', v = e.target.value.trim();
+      rt.sugFor = k; rt[k] = null; clearTimeout(rtSugT);
+      const my = ++rt.sugSeq;
+      if (v.length < 3) { rt.sug = []; renderRouteSug(); return; }
+      rtSugT = setTimeout(async () => {
+        let list = [];
+        try { list = await searchStations(v); } catch (err) { /* offline */ }
+        if (my !== rt.sugSeq) return;
+        rt.sug = list.map(m => ({ name: m.name, id: m.id, area: (m.areas || []).map(a => a.name).filter(n => n && n !== m.name).slice(0, 1).join('') }));
+        renderRouteSug();
+      }, 250);
+    } else if (id === 'rtTime') rt.time = e.target.value;
+  });
+  sheet.addEventListener('focusin', e => {
+    if (sheetKind !== 'route' || (e.target.id !== 'rt_from' && e.target.id !== 'rt_to')) return;
+    rt.sugFor = e.target.id === 'rt_from' ? 'from' : 'to'; rt.sug = []; renderRouteSug();
+  });
+  sheet.addEventListener('keydown', e => {
+    if (sheetKind !== 'route' || e.key !== 'Enter' || (e.target.id !== 'rt_from' && e.target.id !== 'rt_to')) return;
+    if (rt.sugList && rt.sugList[0] && rt.sug.length) pickRouteSug(rt.sugList[0]);
+  });
+  function pickRouteSug(p) {
+    const k = rt.sugFor || 'from';
+    rt[k] = p; rt.sugFor = null; rt.sug = []; rt.list = null; rt.ver++;
+    if (rt.from && rt.to) searchRoute(); else { renderSheet(); const n = $(k === 'from' ? '#rt_to' : '#rt_from'); if (n && !n.value) n.focus(); }
+  }
+  function routeClick(b) {
+    if (b.id === 'rtBack') { rt.detail = -1; clearRouteLayer(); rt.ver++; renderSheet(); return true; }
+    if (b.dataset.rtgeo) {
+      navigator.geolocation.getCurrentPosition(p => pickRouteSug({ name: 'Mein Standort', lat: p.coords.latitude, lon: p.coords.longitude }),
+        () => toast('Standort nicht verfügbar'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+      return true;
+    }
+    if (b.dataset.rts != null) { const p = rt.sugList && rt.sugList[+b.dataset.rts]; if (p) pickRouteSug({ name: p.name, id: p.id }); return true; }
+    if (b.id === 'rtSwap') { const f = rt.from; rt.from = rt.to; rt.to = f; rt.list = null; rt.ver++; if (rt.from && rt.to) searchRoute(); else renderSheet(); return true; }
+    const pid = b.parentElement && b.parentElement.id;
+    if (pid === 'rtWhen') { rt.when = b.dataset.v; if (rt.when !== 'now' && !rt.time) rt.time = localIso(GB.now()); rt.ver++; renderSheet(); return true; }
+    if (pid === 'rtModes') { rt.modes = b.dataset.v; rt.ver++; if (rt.list) searchRoute(); else renderSheet(); return true; }
+    if (b.id === 'rtSlack') { rt.slack = !rt.slack; rt.ver++; if (rt.list) searchRoute(); else renderSheet(); return true; }
+    if (b.id === 'rtGo') { const t = $('#rtTime'); if (t) rt.time = t.value; searchRoute(); return true; }
+    if (b.id === 'rtPrev') { searchRoute(rt.prev); return true; }
+    if (b.id === 'rtNext') { searchRoute(rt.next); return true; }
+    if (b.dataset.it != null) { rt.detail = +b.dataset.it; rt.ver++; renderSheet(); sBody.scrollTop = 0; drawRouteLayer(rt.list[rt.detail]); return true; }
+    const it = rt.detail >= 0 && rt.list ? rt.list[rt.detail] : null;
+    const leg = it && (b.dataset.lgtrain || b.dataset.lgci || b.dataset.lgwk) != null ? it.legs[+(b.dataset.lgtrain || b.dataset.lgci || b.dataset.lgwk)] : null;
+    if (leg && b.dataset.lgtrain != null) { clearRouteLayer(); selectTrip(leg.tripId, { name: leg.displayName || leg.routeShortName, cat: GB.MODE_CAT[leg.mode], flyAfter: true }); backTo = { kind: 'route' }; renderSheet(); return true; }
+    if (leg && b.dataset.lgci != null) {
+      clearRouteLayer(); selectTrip(leg.tripId, { name: leg.displayName || leg.routeShortName, cat: GB.MODE_CAT[leg.mode] }); backTo = { kind: 'route' };
+      openCheckin({ fromName: leg.from.name, toName: leg.to.name }); return true;
+    }
+    if (leg && b.dataset.lgwk != null) {
+      setWecker({ tripId: leg.tripId, train: leg.displayName || leg.routeShortName || '', stopId: leg.to.parentId || leg.to.stopId, stopName: leg.to.name,
+        arrPlan: tms(leg.scheduledEndTime || leg.endTime), arr: tms(leg.endTime), track: leg.to.track || '', auto: false }, true);
+      toast('Wecker: ' + GB.shortName(leg.to.name) + ', ' + settings.wkLead + ' Min vorher');
+      return true;
+    }
+    return false;
+  }
+  const ROUTE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg>';
+  $('#btnRoute').addEventListener('click', () => { if (sheetKind === 'route') { closeSheet(); return; } openRoute({ keep: true }); });
+
   /* ---------- Karten-Ereignisse ---------- */
   map.on('click', e => {
     if (!layers.hidden) { closeLayers(); return; }
     if (!results.hidden) { closeResults(); q.blur(); return; }
     const p = e.containerPoint;
+    for (const h of fr.hits) { const dx = h.x - p.x, dy = h.y - p.y; if (dx * dx + dy * dy < 20 * 20) { openFriend(h.f, false); return; } }
     let best = null, bd = 22 * 22;
     for (const h of hits) { const dx = h.x - p.x, dy = h.y - p.y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = h; } }
     if (best) {
@@ -2394,19 +3650,31 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       if (covered) map.panBy([best.x - vc.x, best.y - vc.y], { animate: true });
       return;
     }
-    let bs = null, bsd = 18 * 18;
+    const stR = settings.orm === 'signals' && map.getZoom() >= 15 ? 10 : 18;
+    let bs = null, bsd = stR * stR;
     for (const h of stationHits) { const dx = h.x - p.x, dy = h.y - p.y, d = dx * dx + dy * dy; if (d < bsd) { bsd = d; bs = h; } }
     if (bs) { openStation({ name: bs.st.name, stopId: bs.st.stopId, lat: bs.st.lat, lon: bs.st.lon }, false); return; }
     if (settings.orm !== 'aus' && map.getZoom() >= 14 && e.latlng) tapRail(e.latlng);
   });
   map.on('move zoom', () => { dirty = true; });
+  map.on('zoomstart', () => { zooming = true; });
   map.on('zoomanim', () => { cv.style.opacity = '0'; });
-  map.on('zoomend', () => { cv.style.opacity = '1'; dirty = true; });
+  map.on('zoomend', () => { cv.style.opacity = '1'; zooming = false; followAcc.x = followAcc.y = 0; dirty = true; });
   map.on('dragstart', () => { if (sel && sel.follow) { sel.follow = false; renderHead(); syncWake(); } });
-  map.getContainer().addEventListener('touchstart', e => { if (e.touches.length > 1 && sel && sel.follow) { sel.follow = false; renderHead(); } }, { passive: true });
   map.on('resize', resize);
   let viewT = null;
+  let moveWorkAt = 0;
   map.on('moveend', () => {
+    if (sel && sel.follow && !flying) {
+      if (Date.now() - moveWorkAt < 2000) return;
+      moveWorkAt = Date.now();
+      const c = map.getCenter(); store.set('view', { lat: +c.lat.toFixed(4), lng: +c.lng.toFixed(4), z: map.getZoom() });
+      const zf = Math.round(map.getZoom());
+      if (!state.loading && (!state.bounds || zf !== state.z || !state.bounds.contains(map.getBounds()))) refresh();
+      if (!stn.busy) loadStations(false);
+      renderStatus();
+      return;
+    }
     clearTimeout(viewT);
     viewT = setTimeout(() => { const c = map.getCenter(); store.set('view', { lat: +c.lat.toFixed(4), lng: +c.lng.toFixed(4), z: map.getZoom() }); }, 1500);
     const z = Math.round(map.getZoom());
@@ -2465,7 +3733,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       '<li><b>Zug antippen:</b> Zuglauf, Gleise, Verspätung und „Folgen“.</li>' +
       '<li><b>Suche:</b> Zugnummer wie „ICE 597“ oder „4172“, eine Linie oder einen Bahnhof.</li>' +
       '<li><b>Zahl der Züge</b> oben links antippen: Liste mit Pünktlichkeit.</li>' +
-      '<li><b>Ebenen-Knopf:</b> Gleiskarte, Filter und „App installieren“.</li></ol>' +
+      '<li><b>Verbindungs-Knopf</b> (neben der Suche): Route von A nach B mit Echtzeit.</li>' +
+      '<li><b>Ebenen-Knopf:</b> Gleiskarte, Filter, Träwelling und „App installieren“.</li></ol>' +
       '<button type="button" id="tipsOk">Los geht’s</button>';
     tp.hidden = false;
     $('#tipsOk').addEventListener('click', () => { tp.hidden = true; store.set('tipsSeen', true); });

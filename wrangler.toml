@@ -7,3 +7,12 @@ directory = "."
 binding = "ASSETS"
 # Der Worker läuft nur für /api/… – alle anderen Dateien liefert Cloudflare direkt aus
 run_worker_first = ["/api/*"]
+
+# Ausstiegs-Erinnerung per Push: Speicher und Wecker (Durable Object, im kostenlosen Tarif enthalten)
+[[durable_objects.bindings]]
+name = "WECKER"
+class_name = "Wecker"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Wecker"]
