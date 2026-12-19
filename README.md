@@ -23,6 +23,8 @@ Positionen werden aus Fahrplan und Echtzeit-Verspätung berechnet (keine GPS-Dat
 - Zugliste mit Pünktlichkeitsquote (Zahl der Züge oben links antippen)
 - Favoriten für Züge und Bahnhöfe, teilbare Links (`#zug=ICE%20597`, `#bf=<Bahnhof>`)
 - OpenRailwayMap-Ebenen, Grundkarte Auto/Hell/Dunkel/OSM (ohne API-Schlüssel)
+- Signal oder Gleis antippen (ab Zoom 14): Bauart, Kennung, Tempo, Strecke aus OpenStreetMap
+- Träwelling (optional): direkt aus der Zugansicht einchecken, aktueller Check-in oben links und auf der Karte
 - Installierbar, startet ohne Netz, meldet neue Versionen
 
 ## Aufbau
@@ -72,6 +74,35 @@ Der Schlüssel liegt als Geheimnis in Cloudflare und ist im Browser nie sichtbar
 Pro geöffnetem Zug fragt der Worker die Abfahrtstafel (bei Endhalten die Ankunftstafel) des nächsten
 Halts für etwa 95 Minuten ab. Dieselbe Tafel wird höchstens alle 45 Sekunden neu geladen.
 
+## Träwelling verbinden (optional)
+
+Mit einem Träwelling-Konto kannst du direkt aus Gleisblick einchecken. Die Fahrt erscheint sofort in
+Träwelling und in allen anderen Apps, die du dort nutzt (z. B. Traewelldroid). Dein aktueller Check-in
+wird oben links als rotes Feld angezeigt und auf der Karte mit einem roten Ring markiert.
+
+1. Auf https://traewelling.de anmelden und **Einstellungen → Deine Anwendungen** öffnen
+   (https://traewelling.de/settings/applications). Eine neue Anwendung anlegen:
+   - Name: z. B. `Train-Radar`
+   - Weiterleitungs-URL: `https://<deine-adresse>/api/tw/callback`
+     (die genaue Adresse steht in der App unter Ebenen → Träwelling, solange nichts eingerichtet ist)
+   - **Vertraulich** einschalten
+   Nach dem Speichern **Client-ID** und **Client-Secret** notieren. Das Secret wird nur einmal angezeigt.
+2. In Cloudflare: **Workers & Pages → train-radar → Einstellungen → Variablen und Geheimnisse →
+   Hinzufügen**, Typ **Secret**:
+   - `TW_CLIENT_ID` = Client-ID
+   - `TW_CLIENT_SECRET` = Client-Secret
+   Speichern und bereitstellen.
+3. App neu laden, Ebenen → Träwelling → **Mit Träwelling verbinden**. Du landest bei traewelling.de,
+   bestätigst den Zugriff und kommst zurück.
+
+Gleisblick fragt nur die Rechte `read-statuses` (eigene Check-ins lesen) und `write-statuses`
+(einchecken) an. Die Tokens liegen AES-verschlüsselt in HttpOnly-Cookies, die nur der Worker lesen kann.
+Trennen geht in der App (Ebenen → Träwelling → Trennen) oder bei Träwelling unter
+Einstellungen → Dienste & Sicherheit.
+
+Träwelling bezeichnet seine API v1 als noch nicht offiziell freigegeben, Felder können sich ändern.
+Ändert sich etwas, steht es im API-Changelog: https://github.com/Traewelling/traewelling/blob/develop/API_CHANGELOG.md
+
 ## Was nicht geht: Baureihe des Zuges
 
 Welche Baureihe (z. B. ICE 4 / BR 412) gerade fährt, steht in keiner offenen oder offiziellen
@@ -102,7 +133,7 @@ Die App startet dann ohne Browserleiste, hat ein eigenes Symbol und öffnet sich
 
 Änderung auf GitHub speichern → Cloudflare baut automatisch neu.
 Damit installierte Apps „Neue Version verfügbar“ anzeigen, in `sw.js` die `VERSION`
-hochzählen (z. B. `1.5.0` → `1.5.1`).
+hochzählen (z. B. `1.6.0` → `1.6.1`).
 
 ## Datenquellen und Lizenzen
 
@@ -114,6 +145,7 @@ hochzählen (z. B. `1.5.0` → `1.5.1`).
   aufbereitet von [Travel::Status::DE::IRIS](https://github.com/derf/Travel-Status-DE-IRIS)
 - Kartenbibliothek: [Leaflet](https://leafletjs.com/) (BSD-2-Clause), geladen von cdnjs
 - Verspätungsgründe, Störungs- und Zughinweise (optional): Deutsche Bahn, OpenBoards API, CC BY 4.0.
+- Check-ins (optional): Träwelling (traewelling.de), über die eigene Träwelling-Anwendung.
 - Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die Overpass API (overpass-api.de). Es wird nur die angetippte Koordinate gesendet.
 - Details und Wagenreihung: Links zu [bahn.expert](https://bahn.expert/) (unabhängiges Projekt)
 

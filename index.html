@@ -84,6 +84,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .fatal{position:fixed;z-index:2000;inset:0;display:grid;place-items:center;background:var(--bg);padding:24px;text-align:center}
 </style>
 <button id="status" class="status loading" type="button" aria-live="polite"><i class="dot"></i><span id="statusText">Lade Züge …</span></button>
+<button id="twChip" class="twchip" type="button" hidden aria-label="Dein eingecheckter Zug"></button>
 <div id="banner" class="banner" hidden></div>
 <div id="near" class="banner upd" hidden role="status"></div>
 <div id="tips" class="tips" hidden role="dialog" aria-label="Kurzanleitung"></div>
@@ -149,6 +150,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="seg" id="baseSeg"><button data-v="auto">Auto</button><button data-v="hell">Hell</button><button data-v="dunkel">Dunkel</button><button data-v="osm">OSM</button></div>
   <h3>Anzeige</h3>
   <div class="chips" id="optChips"></div>
+  <h3>Träwelling</h3>
+  <div id="twBox"></div>
   <div id="appBox" hidden>
     <h3>Als App nutzen</h3>
     <button class="act" id="btnInstall" hidden>App installieren</button>
@@ -163,10 +166,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     <p>Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die <a href="https://overpass-api.de/" target="_blank" rel="noopener">Overpass API</a>. Dabei wird nur die angetippte Koordinate dorthin gesendet.</p>
     <p><b>Tempo ist geschätzt.</b> Gleisblick rechnet zwischen zwei Halten mit typischem Anfahren und Bremsen je Zugart und mit der Fahrzeit laut Echtzeit. Langsamfahrstellen oder Halte am Signal sind darin nicht enthalten.</p>
     <p>Verspätungsgründe, Störungs- und Zughinweise: Deutsche Bahn, OpenBoards API (CC BY 4.0), über den eigenen Cloudflare-Worker – <span id="dbState">wird geprüft …</span> „Lage auf der Strecke“ ohne DB-Schlüssel: aus Echtzeit und Fahrplan berechnet.</p>
+    <p>Check-ins (freiwillig): <a href="https://traewelling.de/" target="_blank" rel="noopener">Träwelling</a>. Die Anmeldung läuft direkt bei traewelling.de. Die Zugangsschlüssel liegen verschlüsselt in einem Cookie, das nur der eigene Worker lesen kann, nicht die Seite selbst.</p>
     <p>Zugbilder sind gezeichnete Symbolbilder je Zugart. Welche Baureihe tatsächlich fährt, steht in keinen offenen Daten.</p>
     <p>Wagenreihung &amp; Details: <a href="https://bahn.expert/" target="_blank" rel="noopener">bahn.expert</a>, ein unabhängiges Projekt. Gleisblick ist kein Angebot der Deutschen Bahn.</p>
     <p id="kontakt" hidden></p>
-    <p>Datenschutz: keine Tracker, kein Konto. Favoriten und Einstellungen bleiben nur in diesem Browser. Beim Laden ruft der Browser Karten und Daten direkt bei den genannten Diensten ab, die dabei deine IP-Adresse sehen.</p>
+    <p>Datenschutz: keine Tracker, kein eigenes Konto. Favoriten und Einstellungen bleiben nur in diesem Browser. Nur wenn du Träwelling verbindest, setzt der Worker ein verschlüsseltes Cookie dafür. Beim Laden ruft der Browser Karten und Daten direkt bei den genannten Diensten ab, die dabei deine IP-Adresse sehen.</p>
   </details>
 </section>
 
@@ -235,6 +239,27 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .sigcard{padding:10px 0;border-bottom:1px solid var(--line)}.sigcard>b{font-size:15px}.sigcard small{display:block;margin-top:6px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:8px 0 0;font-size:13px}.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere}
 .mut{color:var(--mut)}
+.twchip{position:fixed;z-index:998;left:10px;top:calc(108px + env(safe-area-inset-top));display:flex;align-items:center;gap:7px;max-width:calc(100vw - 20px);border:0;background:#c72730;color:#fff;border-radius:999px;box-shadow:var(--shadow);padding:7px 13px;font-size:13.5px;font-weight:650}
+.twchip span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.twdot{width:8px;height:8px;border-radius:50%;background:#fff;flex:none;animation:pulse 1.2s infinite alternate}
+.badge.twb{background:#c72730}
+.act.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.act.twa{border-color:#c72730;color:#c72730}
+.act.twon{background:#c72730;border-color:#c72730;color:#fff}
+.act[disabled]{opacity:.6}
+#twBox .twme{margin:4px 0 8px;font-size:14px}#twBox .twme small{display:block;color:var(--mut);margin-top:2px}
+#twBox .cbu code,#twBox .hint code{font-size:12px;overflow-wrap:anywhere;background:var(--bg2);border-radius:5px;padding:1px 4px}
+.ci label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px;font-weight:650}
+.ci select,.ci textarea{width:100%;font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:9px 10px;min-height:42px}
+.ci textarea{resize:vertical;min-height:62px}
+.ci .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ci .cnt{text-align:right;font-size:12px;color:var(--mut);margin-top:3px}
+.ci .go{width:100%;justify-content:center;margin-top:16px;min-height:48px;font-size:16px}
+.cibox{border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px;line-height:1.4}
+.cibox ul{margin:6px 0;padding-left:18px}.cibox p{margin:6px 0}
+.cibox.err{background:#fef2f2;color:#991b1b}.cibox.warn{background:#fff7ed;color:#7c2d12}.cibox.ok{background:#f0fdf4;color:#14532d}
+.cibox .pts{font-size:22px;font-weight:800;margin:4px 0}.cibox .also{margin-top:4px}
+@media (prefers-color-scheme:dark){.cibox.err{background:#450a0a;color:#fecaca}.cibox.warn{background:#431407;color:#fed7aa}.cibox.ok{background:#052e16;color:#bbf7d0}.act.twa{border-color:#f87171;color:#fca5a5}}
 .facts .vthumb{border:0;background:none;padding:0;width:64px;height:16px;display:inline-block;vertical-align:middle;margin-right:2px}
 .facts>span:first-child{display:inline-flex;align-items:center;gap:6px}
 .facts .vthumb svg{width:64px;height:16px;display:block}
@@ -851,6 +876,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
   const P = ll => map.latLngToContainerPoint(ll);
   let labelBoxes = [];
+  // Eigener Träwelling-Zug: roter Ring
+  function drawMine(q, r) {
+    ctx.beginPath(); ctx.arc(q.x, q.y, r + 13, 0, Math.PI * 2);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#c72730'; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+  }
   function drawTrain(q, pos, fill, r, isSel, label) {
     const darkLbl = baseKey() === 'dunkel';
     if (isSel) {
@@ -961,22 +991,23 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     let count = 0, selDrawn = false, selItem = null;
     const items = [];
     for (const v of vs) {
-      const s = v.seg, isSel = !!sel && s.trips.some(tr => tr.id === sel.tripId);
-      if (!isSel && !settings.cats[s.cat]) continue;
+      const s = v.seg, isSel = !!sel && s.trips.some(tr => tr.id === sel.tripId), mine = !!tw.active && s.trips.some(tr => tr.id === tw.active.tripId);
+      if (!isSel && !mine && !settings.cats[s.cat]) continue;
       const pos = GB.vehiclePos(v, t);
-      if (!isSel && settings.minDelay > 0 && (!pos.rt || minOf(pos.delay) < settings.minDelay)) continue;
+      if (!isSel && !mine && settings.minDelay > 0 && (!pos.rt || minOf(pos.delay) < settings.minDelay)) continue;
       const q = P([pos.lat, pos.lng]);
       if (!isSel && (q.x < -pad || q.y < -pad || q.x > size.x + pad || q.y > size.y + pad)) continue;
-      const it = { v, pos, q, isSel };
+      const it = { v, pos, q, isSel, mine };
       if (isSel) selItem = it; else items.push(it);
     }
     // Fernzüge zuletzt zeichnen (liegen oben)
     const order = { stadt: 0, sbahn: 1, regio: 2, fern: 3 };
-    items.sort((a, b) => order[a.v.seg.cat] - order[b.v.seg.cat]);
+    items.sort((a, b) => (a.mine - b.mine) || (order[a.v.seg.cat] - order[b.v.seg.cat]));
     for (const it of items) {
       const s = it.v.seg, cat = GB.CATS[s.cat];
       const fill = settings.color === 'delay' ? delayColor(minOf(it.pos.delay), s.rt) : cat.color;
-      drawTrain(it.q, it.pos, fill, cat.r * scale, false, showLabels ? labelOf(s.trips[0].name) : null);
+      if (it.mine) drawMine(it.q, cat.r * scale);
+      drawTrain(it.q, it.pos, fill, cat.r * scale, false, showLabels || it.mine ? labelOf(s.trips[0].name) : null);
       hits.push({ x: it.q.x, y: it.q.y, v: it.v });
       count++;
     }
@@ -989,6 +1020,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         const cat = GB.CATS[sel.cat] || GB.CATS.fern;
         const fill = settings.color === 'delay' ? delayColor(minOf(pos.delay), pos.rt) : cat.color;
         const spl = pos.moving && pos.kmh > 3 && pos.kmh < 360 ? ' · ' + Math.round(pos.kmh) + ' km/h' : '';
+        if (selItem && selItem.mine) drawMine(q, cat.r * scale + 1.5);
         drawTrain(q, pos, fill, cat.r * scale + 1.5, true, labelOf(sel.name) + spl);
         if (selItem) hits.push({ x: q.x, y: q.y, v: selItem.v });
         selDrawn = true;
@@ -1277,6 +1309,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   }
 
   function pickTrain(r) {
+    qSeq++; // spätere Suchergebnisse (z. B. RIL100-Liste) nicht mehr über den Zug legen
     closeResults(); q.blur();
     const pos = GB.vehiclePos(r.v, GB.now());
     selectTrip(r.trip.id, { name: r.trip.name, cat: r.v.seg.cat, fly: [pos.lat, pos.lng], follow: true });
@@ -1315,7 +1348,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   function openSheet(kind) { sheetKind = kind; sheet.hidden = false; sheet.classList.remove('mini'); if (kind !== 'signal' && sigMark) clearSigMark(); }
   function closeSheet() {
     sheet.hidden = true; sheetKind = null; sel = null; station = null; backTo = null; dirty = true;
-    sig = null; sigSeq++; clearSigMark();
+    sig = null; sigSeq++; clearSigMark(); ci = null;
     setHash(''); syncWake();
   }
 
@@ -1364,6 +1397,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         s.rt = !!leg.realTime;
         s.cancelled = !!(leg.cancelled || leg.tripCancelled);
         s.short = leg.tripShortName || '';
+        s.lineName = leg.displayName || '';
       }
       s.stops = GB.buildStops(it);
       // Meldungen der Verkehrsunternehmen (GTFS-RT), sofern vorhanden: Fahrt und die nächsten Halte
@@ -1596,8 +1630,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (location.protocol === 'file:') { renderDbInfo(); return; }
     fetch('api/status', { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
-      .then(j => { dbOn = !!(j && j.db); if (dbOn && sel) loadDb(sel); })
-      .catch(() => { dbOn = false; })
+      .then(j => { dbOn = !!(j && j.db); if (dbOn && sel) loadDb(sel); tw.on = !!(j && j.tw); renderTw(); if (tw.on) twLoadMe(); })
+      .catch(() => { dbOn = false; tw.on = false; renderTw(); })
       .finally(renderDbInfo);
   }
 
@@ -1638,6 +1672,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       '<button class="act" id="aFollow" aria-pressed="' + s.follow + '">' + 'Folgen' + '</button>' +
       '<button class="act" id="aFav" aria-pressed="' + fav + '">' + (fav ? '★ Gemerkt' : '☆ Merken') + '</button>' +
       '<button class="act" id="aShare">Teilen</button>' +
+      (tw.on ? (twIsMine(s.tripId) ? '<a class="act ext twon" href="' + esc(tw.active.url) + '" target="_blank" rel="noopener">✓ Eingecheckt</a>' : '<button class="act twa" id="aTw">Einchecken</button>') : '') +
       (bx ? '<a class="act ext" href="' + esc(bx) + '" target="_blank" rel="noopener">bahn.expert</a>' : '') +
       '</div>';
   }
@@ -1733,6 +1768,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     else if (sheetKind === 'list') { sHead.innerHTML = listHead(); sBody.innerHTML = listBody(); }
     else if (sheetKind === 'station' && station) { sHead.innerHTML = stationHead(); sBody.innerHTML = stationBody(); }
     else if (sheetKind === 'signal' && sig) { sHead.innerHTML = sigHead(); sBody.innerHTML = sigBody(); }
+    else if (sheetKind === 'checkin' && ci) { if (ci.drawn === ci.ver) return; ci.drawn = ci.ver; sHead.innerHTML = ciHead(); sBody.innerHTML = ciBody(); }
     sBody.scrollTop = top;
     if (sheetKind === 'train' && sel && sel.stops.length && scrolledFor !== sel.tripId) {
       scrolledFor = sel.tripId;
@@ -1749,6 +1785,15 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   sheet.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'shClose') return closeSheet();
+    if (sheetKind === 'checkin' && ci) {
+      if (b.id === 'shBack' || b.id === 'ciDone') return closeCheckin();
+      if (b.id === 'ciGo') return submitCheckin(false);
+      if (b.id === 'ciForce') return submitCheckin(true);
+      if (b.id === 'ciLogin') return twLogin();
+      if (b.id === 'ciRetry') { ci.loading = true; ci.error = null; ci.ver++; renderSheet(); return loadCheckinTrip(ci); }
+      return;
+    }
+    if (b.id === 'aTw' && sel) return tw.me ? openCheckin() : twLogin();
     if (b.id === 'shBack' && backTo) {
       const bt = backTo; backTo = null;
       sig = null; clearSigMark();
@@ -2075,6 +2120,263 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     }
     return h + '<p class="hint">Hier steht nur die feste Ausstattung. Die aktuelle Anzeige (Halt oder Fahrt) ist nicht öffentlich. Fehlende Angaben kann jeder in OpenStreetMap ergänzen.</p>';
   }
+
+  /* ---------- Träwelling: verbinden, einchecken, aktuelle Fahrt ---------- */
+  const TW_WEB = 'https://traewelling.de';
+  const TW_VIS = [[0, 'Öffentlich'], [1, 'Ungelistet'], [2, 'Nur für Follower'], [3, 'Privat'], [4, 'Nur angemeldete Nutzer'], [5, 'Vertraute Nutzer']];
+  const TW_BUS = [[0, 'Privat'], [1, 'Geschäftlich'], [2, 'Arbeitsweg']];
+  const tw = { on: false, known: false, me: null, active: null, busy: false };
+  let ci = null, twQ = Promise.resolve(), twActT = null;
+
+  // Alle Aufrufe nacheinander, damit nie zwei gleichzeitig das Token erneuern
+  function twCall(path, body) {
+    const run = async () => {
+      const o = { cache: 'no-store', credentials: 'same-origin', headers: { 'X-Gleisblick': '1' } };
+      if (body !== undefined) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+      const r = await fetch('api/tw/' + path, o);
+      let data = null;
+      try { data = await r.json(); } catch (e) { /* leer */ }
+      if (data && data.code === 'login') { tw.me = null; tw.active = null; renderTw(); }
+      return { status: r.status, ok: r.ok, data: data || {} };
+    };
+    const p = twQ.then(run, run);
+    twQ = p.catch(() => {});
+    return p;
+  }
+  function twLogin() {
+    if (sel && (sheetKind === 'checkin' || sheetKind === 'train')) store.set('twIntent', { name: sel && sel.name, t: Date.now() });
+    location.href = 'api/tw/login' + (location.hash ? '?b=' + encodeURIComponent(location.hash) : '');
+  }
+  async function twLoadMe() {
+    try {
+      const r = await twCall('me');
+      tw.me = r.ok && r.data.connected ? r.data.user : null;
+    } catch (e) { /* offline */ }
+    tw.known = true; renderTw();
+    if (tw.me) { twLoadActive(); twIntent(); }
+  }
+  async function twLoadActive() {
+    clearTimeout(twActT);
+    if (!tw.me) return;
+    try {
+      const r = await twCall('active');
+      if (r.ok) { tw.active = r.data.status || null; renderTw(); }
+    } catch (e) { /* später erneut */ }
+    twActT = setTimeout(twLoadActive, 5 * 60e3);
+  }
+  // Nach der Anmeldung aus der Zugansicht: Check-in direkt öffnen
+  function twIntent() {
+    const it = store.get('twIntent', null);
+    if (!it) return;
+    store.set('twIntent', null);
+    if (!it.name || Date.now() - it.t > 15 * 60e3) return;
+    let n = 0;
+    const iv = setInterval(() => {
+      if (++n > 40) return clearInterval(iv);
+      if (sel && sel.name === it.name && !sel.loading && sheetKind === 'train') { clearInterval(iv); openCheckin(); }
+    }, 500);
+  }
+  function twIsMine(tripId) { return !!(tw.active && tw.active.tripId && tw.active.tripId === tripId); }
+  const isoMs = s => { const v = s ? Date.parse(s) : NaN; return isNaN(v) ? null : v; };
+  const twTime = (plan, real) => {
+    const p = isoMs(plan), r = isoMs(real);
+    if (p == null) return r != null ? fmt(r) : '';
+    const d = r != null ? Math.round((r - p) / 60000) : 0;
+    return fmt(p) + (d >= 1 ? ' (+' + d + ')' : '');
+  };
+
+  function renderTw() {
+    renderTwBox(); renderTwChip();
+    if (!sheet.hidden && sheetKind === 'train' && sel) sHead.innerHTML = trainHead();
+    dirty = true;
+  }
+  function renderTwChip() {
+    const el = $('#twChip'), a = tw.active;
+    const arr = a && a.to ? isoMs(a.to.arr || a.to.arrPlan) : null;
+    const show = !!(tw.me && a && a.tripId && (arr == null || arr > GB.now() - 20 * 60e3));
+    el.hidden = !show;
+    if (!show) return;
+    el.innerHTML = '<span class="twdot"></span><span>' + esc(a.lineName || 'Dein Zug') + (a.to && a.to.name ? ' → ' + esc(GB.shortName(a.to.name)) : '') +
+      (arr != null ? ' · an ' + fmt(arr) : '') + '</span>';
+  }
+  function renderTwBox() {
+    const box = $('#twBox');
+    if (!box) return;
+    const cb = location.origin + '/api/tw/callback';
+    let h = '';
+    if (!tw.on) {
+      h = '<p class="hint">Noch nicht eingerichtet. In Cloudflare die Secrets <code>TW_CLIENT_ID</code> und <code>TW_CLIENT_SECRET</code> anlegen (siehe README).' +
+        ' Weiterleitungs-URL für die Anwendung bei Träwelling:</p><p class="cbu"><code>' + esc(cb) + '</code></p>';
+    } else if (!tw.known) {
+      h = '<p class="hint"><span class="spin"></span>Verbindung wird geprüft …</p>';
+    } else if (!tw.me) {
+      h = '<button class="act primary" id="twConnect">Mit Träwelling verbinden</button>' +
+        '<p class="hint">Du meldest dich direkt bei traewelling.de an und bestätigst dort den Zugriff. Gleisblick sieht dein Passwort nie.</p>';
+    } else {
+      const u = tw.me, km = u.distance != null ? Math.round(u.distance / 1000).toLocaleString('de-DE') + ' km' : '';
+      h = '<p class="twme">Verbunden als <a href="' + TW_WEB + '/@' + encodeURIComponent(u.username) + '" target="_blank" rel="noopener">@' + esc(u.username) + '</a>' +
+        (u.points != null || km ? '<small>' + [u.points != null ? u.points + ' Punkte (7 Tage)' : '', km ? km + ' gesamt' : ''].filter(Boolean).join(' · ') + '</small>' : '') + '</p>' +
+        '<button class="act" id="twLogout">Trennen</button>' +
+        '<p class="hint">Zug antippen und „Einchecken“ wählen. Die Fahrt landet sofort in deinem Träwelling-Konto.</p>';
+    }
+    box.innerHTML = h;
+  }
+
+  /* Check-in-Ansicht */
+  function openCheckin() {
+    if (!sel) return;
+    const fromSt = backTo && backTo.kind === 'station' ? backTo.station : null;
+    ci = { s: sel, back: backTo, fromName: fromSt ? fromSt.name : '', loading: true, error: null, trip: null, from: 0, to: 0,
+      vis: store.get('twVis', tw.me ? tw.me.visibility : 0), bus: store.get('twBus', 0), text: '', busy: false, conflict: null, result: null, ver: 1, drawn: 0 };
+    backTo = { kind: 'train', sel };
+    openSheet('checkin'); renderSheet(); sBody.scrollTop = 0;
+    loadCheckinTrip(ci);
+  }
+  const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
+  async function loadCheckinTrip(c) {
+    const ln = c.s.lineName || c.s.name || '';
+    try {
+      const r = await twCall('trip?tripId=' + encodeURIComponent(c.s.tripId) + '&lineName=' + encodeURIComponent(ln));
+      if (ci !== c) return;
+      if (!r.ok) { c.error = r.data.error || ('Fehler ' + r.status); c.code = r.data.code || null; }
+      else if (!r.data.stops || r.data.stops.length < 2) c.error = 'Träwelling liefert für diese Fahrt keine Halte.';
+      else {
+        c.trip = r.data;
+        const st = c.trip.stops, last = st.length - 1, now = GB.now();
+        let f = -1;
+        if (c.fromName) { const n = normName(GB.shortName(c.fromName)); f = st.findIndex((p, i) => i < last && (normName(GB.shortName(p.name)) === n || normName(p.name) === normName(c.fromName))); }
+        if (f < 0) for (let i = 0; i < last; i++) { const d = isoMs(st[i].dep || st[i].depPlan); if (d != null && d <= now + 2 * 60e3) f = i; }
+        c.from = Math.max(0, f);
+        c.to = last;
+      }
+    } catch (e) { if (ci === c) c.error = 'Keine Verbindung zu Gleisblick-Worker oder Träwelling.'; }
+    if (ci !== c) return;
+    c.loading = false; c.ver++; renderSheet();
+  }
+  function ciHead() {
+    const c = ci;
+    return '<button class="back" id="shBack">← ' + esc(c.s.name || 'Zug') + '</button>' +
+      '<div class="ttl-row"><span class="badge twb">Träwelling</span><div class="ttl"><b>' + (c.result ? 'Eingecheckt' : 'Einchecken') + '</b>' +
+      '<small>' + esc(c.s.name || '') + (tw.me ? ' · @' + esc(tw.me.username) : '') + '</small></div>' +
+      '<button class="x" id="shClose" aria-label="Schließen">×</button></div>';
+  }
+  function ciBody() {
+    const c = ci;
+    if (c.result) {
+      const r = c.result, s = r.status;
+      return '<div class="cibox ok"><b>✓ Fahrt bei Träwelling gespeichert</b>' +
+        (r.points != null ? '<div class="pts">+' + r.points + ' Punkte</div>' : '') +
+        (s && s.from && s.to ? '<div>' + esc(GB.shortName(s.from.name)) + ' → ' + esc(GB.shortName(s.to.name)) + (s.distance ? ' · ' + Math.round(s.distance / 1000) + ' km' : '') + '</div>' : '') +
+        (r.also && r.also.length ? '<div class="also">Auch in diesem Zug: ' + r.also.map(u => '@' + esc(u)).join(', ') + '</div>' : '') + '</div>' +
+        '<div class="acts">' + (s && s.url ? '<a class="act ext" href="' + esc(s.url) + '" target="_blank" rel="noopener">Bei Träwelling ansehen</a>' : '') +
+        '<button class="act" id="ciDone">Zurück zum Zug</button></div>';
+    }
+    if (c.loading) return '<div class="empty"><span class="spin"></span>Fahrt wird bei Träwelling gesucht …</div>';
+    if (!c.trip) {
+      return '<div class="cibox err">' + esc(c.error || 'Fahrt nicht gefunden.') + '</div>' +
+        (c.code === 'login' ? '<div class="acts"><button class="act primary" id="ciLogin">Neu verbinden</button></div>' : '<div class="acts"><button class="act" id="ciRetry">Erneut versuchen</button></div>');
+    }
+    const st = c.trip.stops, last = st.length - 1;
+    const opt = (i, kind) => {
+      const p = st[i], t = kind === 'from' ? twTime(p.depPlan || p.arrPlan, p.dep || p.arr) : twTime(p.arrPlan || p.depPlan, p.arr || p.dep);
+      return '<option value="' + i + '"' + ((kind === 'from' ? c.from : c.to) === i ? ' selected' : '') + (p.cancelled ? ' disabled' : '') + '>' +
+        esc(t + '  ' + GB.shortName(p.name) + (p.cancelled ? ' · fällt aus' : '')) + '</option>';
+    };
+    let fromO = '', toO = '';
+    for (let i = 0; i < last; i++) fromO += opt(i, 'from');
+    for (let i = c.from + 1; i <= last; i++) toO += opt(i, 'to');
+    const d0 = isoMs(st[c.from].depPlan || st[c.from].arrPlan), d1 = isoMs(st[c.to].arrPlan || st[c.to].depPlan);
+    const dur = d0 != null && d1 != null && d1 > d0 ? Math.round((d1 - d0) / 60000) : null;
+    const len = [...c.text].length;
+    return '<div class="ci">' +
+      '<label for="ciFrom">Einstieg</label><select id="ciFrom">' + fromO + '</select>' +
+      '<label for="ciTo">Ausstieg</label><select id="ciTo">' + toO + '</select>' +
+      (dur != null ? '<p class="hint">Fahrzeit laut Plan: ' + (dur >= 60 ? Math.floor(dur / 60) + ' h ' : '') + (dur % 60) + ' min' + (c.trip.checkins ? ' · ' + c.trip.checkins + ' Check-ins in diesem Zug' : '') + '</p>' : '') +
+      '<label for="ciText">Text (freiwillig)</label><textarea id="ciText" maxlength="280" rows="2" placeholder="Was ist los an Bord?">' + esc(c.text) + '</textarea>' +
+      '<div class="cnt">' + len + ' / 280</div>' +
+      '<div class="two"><div><label for="ciVis">Sichtbarkeit</label><select id="ciVis">' + TW_VIS.map(([v, l]) => '<option value="' + v + '"' + (c.vis === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
+      '<div><label for="ciBus">Reisegrund</label><select id="ciBus">' + TW_BUS.map(([v, l]) => '<option value="' + v + '"' + (c.bus === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div></div>' +
+      (c.conflict ? '<div class="cibox warn"><b>Zur gleichen Zeit bist du schon eingecheckt:</b><ul>' + c.conflict.map(k =>
+        '<li>' + esc(k.lineName || '') + ' · ' + esc(GB.shortName(k.from && k.from.name)) + ' → ' + esc(GB.shortName(k.to && k.to.name)) +
+        (k.from ? ' (' + twTime(k.from.depPlan, null) + '–' + twTime(k.to && k.to.arrPlan, null) + ')' : '') + '</li>').join('') + '</ul>' +
+        '<p>Trotzdem einchecken? Dann gibt es für diese Fahrt keine Punkte.</p><button class="act" id="ciForce"' + (c.busy ? ' disabled' : '') + '>Trotzdem einchecken</button></div>' : '') +
+      (c.error ? '<div class="cibox err">' + esc(c.error) + (c.code === 'login' ? ' <button class="act" id="ciLogin">Neu verbinden</button>' : '') + '</div>' : '') +
+      '<button class="act primary go" id="ciGo"' + (c.busy ? ' disabled' : '') + '>' + (c.busy ? '<span class="spin"></span>Wird gespeichert …' : 'Einchecken') + '</button>' +
+      '<p class="hint">Wird sofort bei Träwelling gespeichert, mit der gewählten Sichtbarkeit.</p></div>';
+  }
+  async function submitCheckin(force) {
+    const c = ci;
+    if (!c || !c.trip || c.busy) return;
+    const st = c.trip.stops, a = st[c.from], b = st[c.to];
+    c.busy = true; c.error = null; c.code = null; c.ver++; renderSheet();
+    store.set('twVis', c.vis); store.set('twBus', c.bus);
+    try {
+      const r = await twCall('checkin', {
+        tripId: c.trip.tripId, lineName: c.trip.lineName, start: a.id, destination: b.id,
+        departure: a.depPlan || a.arrPlan, arrival: b.arrPlan || b.depPlan,
+        body: c.text.trim() || null, visibility: c.vis, business: c.bus, force: !!force
+      });
+      if (ci !== c) return;
+      if (r.status === 201) {
+        c.result = r.data; c.conflict = null;
+        if (r.data.status) tw.active = r.data.status;
+        renderTw();
+        setTimeout(twLoadActive, 3000);
+        twLoadMe();
+      } else if (r.status === 409) c.conflict = r.data.conflict || [];
+      else { c.error = r.data.error || ('Check-in fehlgeschlagen (Fehler ' + r.status + ')'); c.code = r.data.code || null; }
+    } catch (e) { if (ci === c) c.error = 'Keine Verbindung. Bitte erneut versuchen.'; }
+    if (ci !== c) return;
+    c.busy = false; c.ver++; renderSheet();
+  }
+  sheet.addEventListener('change', e => {
+    if (sheetKind !== 'checkin' || !ci) return;
+    const id = e.target.id, v = +e.target.value;
+    if (id === 'ciFrom') { ci.from = v; if (ci.to <= v) ci.to = v + 1; ci.conflict = null; ci.ver++; renderSheet(); }
+    else if (id === 'ciTo') { ci.to = v; ci.conflict = null; ci.ver++; renderSheet(); }
+    else if (id === 'ciVis') ci.vis = v;
+    else if (id === 'ciBus') ci.bus = v;
+  });
+  sheet.addEventListener('input', e => {
+    if (sheetKind !== 'checkin' || !ci || e.target.id !== 'ciText') return;
+    ci.text = e.target.value.slice(0, 280);
+    const c = sBody.querySelector('.cnt'); if (c) c.textContent = [...ci.text].length + ' / 280';
+  });
+  function closeCheckin() {
+    const c = ci; ci = null;
+    if (!c) return;
+    backTo = c.back; sel = c.s; openSheet('train'); scrolledFor = null; renderSheet(); dirty = true;
+  }
+
+  $('#twChip').addEventListener('click', () => {
+    const a = tw.active; if (!a || !a.tripId) return;
+    if (sel && sel.tripId === a.tripId && sheetKind === 'train') { sel.follow = true; renderHead(); syncWake(); return; }
+    closeResults(); closeLayers();
+    selectTrip(a.tripId, { name: a.lineName, follow: true, flyAfter: true });
+  });
+  $('#twBox').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'twConnect') twLogin();
+    else if (b.id === 'twLogout') {
+      b.disabled = true;
+      try { await twCall('logout', {}); } catch (err) { /* trotzdem lokal abmelden */ }
+      tw.me = null; tw.active = null; clearTimeout(twActT); renderTw(); toast('Verbindung zu Träwelling getrennt');
+    }
+  });
+  // Rückkehr von der Anmeldung (?tw=ok oder ?tw=fehler&grund=…)
+  (function twReturn() {
+    const q = new URLSearchParams(location.search), v = q.get('tw');
+    if (!v) return;
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* egal */ }
+    const MSG = {
+      abgelehnt: 'Verbindung mit Träwelling abgebrochen.', sitzung: 'Anmeldung abgelaufen. Bitte noch einmal verbinden.',
+      token: 'Träwelling hat die Anmeldung nicht bestätigt. Client-ID, Secret und Weiterleitungs-URL prüfen.',
+      'nicht-eingerichtet': 'Träwelling ist im Worker noch nicht eingerichtet.'
+    };
+    if (v === 'ok') toast('Mit Träwelling verbunden');
+    else { store.set('twIntent', null); toast(MSG[q.get('grund')] || 'Verbindung mit Träwelling fehlgeschlagen.'); }
+  })();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && tw.me) twLoadActive(); });
 
   /* ---------- Karten-Ereignisse ---------- */
   map.on('click', e => {

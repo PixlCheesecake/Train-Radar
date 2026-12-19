@@ -2,7 +2,7 @@
    - App startet auch ohne Netz (Oberfläche aus dem Speicher)
    - Live-Zugdaten (Transitous) und Kartenkacheln kommen immer frisch aus dem Netz
    - Bei Änderungen VERSION hochzählen, dann zeigt die App „Neue Version“ an */
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const SHELL = 'gleisblick-shell-' + VERSION;
 const LIB = 'gleisblick-lib';
 const SHELL_FILES = ['./', './manifest.webmanifest', './favicon.svg', './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png'];
