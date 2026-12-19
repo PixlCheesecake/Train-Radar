@@ -1,6 +1,5 @@
-# Gleisblick – reine statische Web-App auf Cloudflare (kein Worker-Code, keine Datenbank)
-name = "gleisblick"
+name = "train-radar"
 compatibility_date = "2026-12-18"
 
 [assets]
-directory = "./public"
+directory = "."
