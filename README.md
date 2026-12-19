@@ -165,7 +165,7 @@ Die App startet dann ohne Browserleiste, hat ein eigenes Symbol und öffnet sich
 
 Änderung auf GitHub speichern → Cloudflare baut automatisch neu.
 Damit installierte Apps „Neue Version verfügbar“ anzeigen, in `sw.js` die `VERSION`
-hochzählen (z. B. `1.9.0` → `1.9.1`).
+hochzählen (z. B. `2.0.0` → `2.0.1`).
 
 ## Datenquellen und Lizenzen
 
@@ -179,7 +179,7 @@ hochzählen (z. B. `1.9.0` → `1.9.1`).
 - Verspätungsgründe, Störungs- und Zughinweise (optional): Deutsche Bahn, OpenBoards API, CC BY 4.0.
 - Check-ins, Freunde, Statistik, Strecken (optional): Träwelling (traewelling.de), über die eigene Träwelling-Anwendung.
 - CO₂-Schätzung im Jahresrückblick: Durchschnittswerte des Umweltbundesamts, TREMOD 6.71B (10/2025), Bezugsjahr 2024.
-- Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die Overpass API (overpass-api.de, bei Überlastung overpass.private.coffee). Es wird nur die angetippte Koordinate gesendet.
+- Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über den eigenen Worker (`/api/osm/rail`) bei der Overpass API (overpass-api.de), ersatzweise overpass.private.coffee oder die OpenStreetMap-API (api.openstreetmap.org); Ergebnisse einen Tag im Cloudflare-Zwischenspeicher. Klappt das nicht, fragt die App direkt vom Gerät aus bei overpass-api.de. Es wird nur die angetippte Koordinate gesendet.
 - Details und Wagenreihung: Links zu [bahn.expert](https://bahn.expert/) (unabhängiges Projekt)
 
 Gleisblick ist kein Angebot der Deutschen Bahn.

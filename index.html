@@ -177,7 +177,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     <p>Zugdaten: <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> (MOTIS), ehrenamtlich betrieben, nur nicht-kommerziell. <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a></p>
     <p>Gleiskarte: <a href="https://www.openrailwaymap.org/" target="_blank" rel="noopener">OpenRailwayMap</a> (CC-BY-SA 2.0). Karte: © OpenStreetMap-Mitwirkende (mit CARTO-Schlüssel zusätzlich © CARTO).</p>
     <p>RIL100-Kürzel: Stationsdaten der DB Station&amp;Service AG (CC BY 4.0), aufbereitet von <a href="https://github.com/derf/Travel-Status-DE-IRIS" target="_blank" rel="noopener">Travel::Status::DE::IRIS</a>.</p>
-    <p>Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die <a href="https://overpass-api.de/" target="_blank" rel="noopener">Overpass API</a> (bei Überlastung ersatzweise overpass.private.coffee). Dabei wird nur die angetippte Koordinate dorthin gesendet.</p>
+    <p>Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über den eigenen Worker bei der <a href="https://overpass-api.de/" target="_blank" rel="noopener">Overpass API</a>, ersatzweise bei overpass.private.coffee oder der OpenStreetMap-API; Ergebnisse bleiben einen Tag zwischengespeichert. Dabei wird nur die angetippte Koordinate dorthin gesendet.</p>
     <p><b>Tempo ist geschätzt.</b> Gleisblick rechnet zwischen zwei Halten mit typischem Anfahren und Bremsen je Zugart und mit der Fahrzeit laut Echtzeit. Langsamfahrstellen oder Halte am Signal sind darin nicht enthalten.</p>
     <p>Verspätungsgründe, Störungs- und Zughinweise: Deutsche Bahn, OpenBoards API (CC BY 4.0), über den eigenen Cloudflare-Worker – <span id="dbState">wird geprüft …</span> „Lage auf der Strecke“ ohne DB-Schlüssel: aus Echtzeit und Fahrplan berechnet.</p>
     <p>Check-ins (freiwillig): <a href="https://traewelling.de/" target="_blank" rel="noopener">Träwelling</a>. Die Anmeldung läuft direkt bei traewelling.de. Die Zugangsschlüssel liegen verschlüsselt in einem Cookie, das nur der eigene Worker lesen kann, nicht die Seite selbst.</p>
@@ -1187,8 +1187,14 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     map.flyTo(ll, z, { duration: dur || 1 });
   }
 
-  let lastFrame = 0, drawMs = 4, zooming = false;
-  const followAcc = { x: 0, y: 0 };
+  let lastFrame = 0, drawMs = 4, zooming = false, animZoom = false, lastDrawP = 0, followUntil = 0, shownCount = -1;
+  // Zeichnen und Zeitbedarf messen (für langsame Geräte wird die Bildrate gesenkt)
+  function drawNow() {
+    const t0 = performance.now();
+    draw();
+    lastDrawP = performance.now();
+    drawMs = drawMs * 0.85 + (lastDrawP - t0) * 0.15;
+  }
   function frame(ts) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
@@ -1197,34 +1203,41 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const zm = follow ? 'center' : true;
     if (map.options.touchZoom !== zm) map.options.touchZoom = map.options.scrollWheelZoom = map.options.doubleClickZoom = zm;
     const following = follow && !flying && !zooming;
-    // Folgen: jedes Bild zeichnen (bei langsamen Geräten 30 Bilder/s), sonst 10 bzw. 2,5 Bilder/s
-    const iv = following ? (drawMs > 14 ? 33 : 0) : (map.getZoom() >= 9 ? 100 : 400);
+    if (following) followStep(performance.now());
+    // Bildrate nach Zoom: ab Zoom 14 bewegen sich Züge sichtbar, dann jedes Bild zeichnen
+    const z = map.getZoom();
+    let iv = following || z >= 14 ? 0 : z >= 13 ? 33 : z >= 11 ? 100 : z >= 9 ? 150 : 400;
+    if (drawMs > 14) iv = Math.max(iv, 33);
     if (!dirty && ts - lastFrame < iv) return;
-    const dt = lastFrame ? Math.min(0.2, Math.max(0.001, (ts - lastFrame) / 1000)) : 0.016;
     lastFrame = ts;
-    if (following) followStep(dt);
+    // Bewegt Leaflet gerade die Karte (Ziehen, Gleiten), zeichnet der move-Handler im selben Bild – hier nicht doppelt.
+    const lfMoving = (map.dragging && typeof map.dragging.moving === 'function' && map.dragging.moving()) || (map._panAnim && map._panAnim._inProgress);
+    if (!lfMoving && performance.now() - lastDrawP >= 8) drawNow();
     dirty = false;
-    const before = lastCount, t0 = performance.now();
-    draw();
-    drawMs = drawMs * 0.85 + (performance.now() - t0) * 0.15;
-    if (lastCount !== before) renderStatus();
+    if (lastCount !== shownCount) { shownCount = lastCount; renderStatus(); }
     if (sel && ts - lastSpd > 900) { lastSpd = ts; updateSpeed(); }
   }
-  // Karte gleitend nachziehen: Kamera folgt dem Zug mit kurzer Verzögerung, Bruchteile von Pixeln werden gesammelt.
-  // Der Zug wird im selben Bild nach dem Verschieben gezeichnet, dadurch springt er nicht.
-  function followStep(dt) {
-    const p = sel.pos; if (!p) return;
+  // Position des gewählten Zugs zu einer beliebigen Zeit (wie beim Zeichnen)
+  function selPosAt(t) {
+    if (!sel) return null;
+    const v = GB.vehiclesAt(state.segs, t).find(x => x.seg.trips.some(tr => tr.id === sel.tripId));
+    return v ? GB.vehiclePos(v, t) : selPosFallback(t);
+  }
+  // Folgen: Die Karte gleitet jeweils eine Sekunde lang gleichmäßig dorthin, wo der Zug in einer Sekunde ist.
+  // Leaflet verschiebt die Karte dabei flüssig über die Grafikkarte; die Zugebene wird bei jeder Bewegung im selben Bild gezeichnet.
+  function followStep(now) {
+    if (now < followUntil - 40 || !sel.pos) return;
+    const p = selPosAt(GB.now() + 1000) || sel.pos;
     const c = map.latLngToContainerPoint([p.lat, p.lng]), vc = viewCenter(), s = map.getSize();
     const dx = c.x - vc.x, dy = c.y - vc.y;
     if (Math.abs(dx) > s.x * 0.75 || Math.abs(dy) > s.y * 0.75) {
-      followAcc.x = followAcc.y = 0;
       map.panBy([Math.round(dx), Math.round(dy)], { animate: false, noMoveStart: true });
+      followUntil = 0;
       return;
     }
-    const k = 1 - Math.exp(-dt / 0.3);
-    followAcc.x += dx * k; followAcc.y += dy * k;
-    const mx = Math.trunc(followAcc.x), my = Math.trunc(followAcc.y);
-    if (mx || my) { followAcc.x -= mx; followAcc.y -= my; map.panBy([mx, my], { animate: false, noMoveStart: true }); }
+    followUntil = now + 1000;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+    map.panBy([dx, dy], { animate: true, duration: 1, easeLinearity: 1, noMoveStart: true });
   }
 
   /* ---------- Daten laden ---------- */
@@ -1768,7 +1781,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (location.protocol === 'file:') { renderDbInfo(); return; }
     fetch('api/status', { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
-      .then(j => { dbOn = !!(j && j.db); if (dbOn && sel) loadDb(sel); tw.on = !!(j && j.tw); pushOn = !!(j && j.push); renderTw(); renderWkSettings(); if (tw.on) twLoadMe(); weckerTick(); })
+      .then(j => { dbOn = !!(j && j.db); if (dbOn && sel) loadDb(sel); tw.on = !!(j && j.tw); pushOn = !!(j && j.push); osmOn = !!(j && j.osm); renderTw(); renderWkSettings(); if (tw.on) twLoadMe(); weckerTick(); })
       .catch(() => { dbOn = false; tw.on = false; pushOn = false; renderTw(); renderWkSettings(); })
       .finally(renderDbInfo);
   }
@@ -2022,7 +2035,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (b.id === 'aFollow' && sel) {
       sel.follow = !sel.follow;
       if (sel.follow) {
-        const p = sel.pos || selPosFallback(GB.now()); followAcc.x = followAcc.y = 0;
+        const p = sel.pos || selPosFallback(GB.now()); followUntil = 0;
         if (p && map.getZoom() < 11) flyTo([p.lat, p.lng], 11, 0.8);
         if (canWake && settings.wake && !wakeHint) { wakeHint = true; toast('Bildschirm bleibt an, solange du dem Zug folgst'); }
       }
@@ -2088,9 +2101,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
   /* ---------- Teilen, Toast ---------- */
   let toastT = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     const el = $('#toast'); el.textContent = msg; el.hidden = false;
-    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2600);
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms || Math.max(2600, Math.min(7000, msg.length * 45)));
   }
   async function share(hash, title) {
     const url = location.origin + location.pathname + '#' + hash;
@@ -2215,7 +2228,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     return m ? m[1][0].toUpperCase() + m[1].slice(1) + (m[2] ? ' ' + m[2] : '') : c;
   }
   const sigAspect = v => { const c = sigCode(v); return SIG_ASPECT[c] ? SIG_ASPECT[c] + ' (' + sigCodeName(v).replace(/ \(.*$/, '') + ')' : sigCodeName(v); };
-  let sig = null, sigMark = null, sigSeq = 0, sigAbort = null;
+  let sig = null, sigMark = null, sigSeq = 0, sigAbort = null, osmOn = false;
   const sigCache = new Map();
 
   const fmtSpeed = v => /^\d+$/.test(v) ? v + ' km/h' : v === 'signals' ? 'signalisiert' : v === 'none' ? 'ohne Begrenzung' : v;
@@ -2303,15 +2316,16 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     }
     return best;
   }
-  async function overpassQuery(q, ac) {
+  async function overpassQuery(q, ac, servers) {
+    const list = servers || OVERPASS;
     let last = null;
-    for (let i = 0; i < OVERPASS.length; i++) {
+    for (let i = 0; i < list.length; i++) {
       if (ac.signal.aborted) throw new DOMException('abgebrochen', 'AbortError');
       const one = new AbortController(), stop = () => one.abort(), to = setTimeout(stop, i ? 14000 : 9000);
       ac.signal.addEventListener('abort', stop);
       try {
         // Abfrage im Rumpf (POST): so verlangt es der Hauptserver seit 2026 von Browsern
-        const r = await fetch(OVERPASS[i], { method: 'POST', body: new URLSearchParams({ data: q }), signal: one.signal });
+        const r = await fetch(list[i], { method: 'POST', body: new URLSearchParams({ data: q }), signal: one.signal });
         if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { busy: r.status === 429 || r.status >= 500 });
         const j = await r.json();
         if (!j || !Array.isArray(j.elements)) throw new Error('keine Daten');
@@ -2330,7 +2344,21 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       'way(around:' + R + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ')["railway"~"^(rail|light_rail|narrow_gauge|tram|subway|funicular|monorail)$"];);out body geom 40;';
     if (sigAbort) sigAbort.abort();
     const ac = sigAbort = new AbortController();
-    const j = await overpassQuery(q, ac);
+    // Zuerst über den eigenen Worker (fragt Overpass und ersatzweise die OpenStreetMap-API, mit Zwischenspeicher),
+    // klappt das nicht, direkt vom Gerät aus beim Overpass-Hauptserver
+    let j = null, why = [];
+    if (osmOn) {
+      try {
+        const r = await fetch('api/osm/rail?lat=' + p.lat.toFixed(5) + '&lon=' + p.lng.toFixed(5) + '&r=' + R, { signal: ac.signal, cache: 'no-store' });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && Array.isArray(d.elements)) j = d;
+        else why = Array.isArray(d.tried) && d.tried.length ? d.tried : ['Worker ' + r.status];
+      } catch (e) { if (ac.signal.aborted) throw e; why = ['Worker nicht erreichbar']; }
+    }
+    if (!j) {
+      try { j = await overpassQuery(q, ac, osmOn ? OVERPASS.slice(0, 1) : OVERPASS); }
+      catch (e) { if (ac.signal.aborted) throw e; throw Object.assign(new Error('nicht erreichbar'), { busy: !!e.busy, why: why.concat(['vom Gerät: ' + (e.message || 'Fehler')]) }); }
+    }
     const els = j.elements;
     const nodes = els.filter(e => e.type === 'node' && e.tags).map(e => ({ id: e.id, tags: e.tags, d: mDist(p, e.lat, e.lon) })).sort((a, b) => a.d - b.d).slice(0, 6);
     const ways = els.filter(e => e.type === 'way' && e.tags && e.geometry && e.geometry.length).map(e => ({ id: e.id, tags: e.tags, d: segDist(p, e.geometry) })).sort((a, b) => a.d - b.d);
@@ -2349,7 +2377,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     try {
       const res = await fetchRailObjects(p, R);
       if (seq !== sigSeq) return;
-      if (!res.nodes.length && !res.way) { clearSigMark(); return; }
+      if (!res.nodes.length && !res.way) { clearSigMark(); toast('Hier ist in OpenStreetMap kein Signal und kein Gleis eingetragen. Näher heranzoomen und direkt auf das Signal tippen.', 5000); return; }
       if (sheetKind === 'train' && sel) backTo = { kind: 'train', sel };
       else if (sheetKind === 'station' && station) backTo = { kind: 'station', station };
       else if (sheetKind === 'list') backTo = { kind: 'list' };
@@ -2358,7 +2386,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     } catch (e) {
       if (seq !== sigSeq) return;
       clearSigMark();
-      toast(e && e.busy ? 'OpenStreetMap-Server gerade ausgelastet. Bitte gleich noch einmal tippen.' : 'Signaldaten gerade nicht erreichbar. Bitte noch einmal tippen.');
+      toast((e && e.busy ? 'OpenStreetMap-Server gerade ausgelastet' : 'Signaldaten gerade nicht erreichbar') + (e && e.why && e.why.length ? ' (' + e.why.join(', ') + ')' : '') + '. Bitte gleich noch einmal tippen.', 6000);
     }
   }
   const sigDl = rows => '<dl class="kv">' + rows.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>';
@@ -3656,10 +3684,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (bs) { openStation({ name: bs.st.name, stopId: bs.st.stopId, lat: bs.st.lat, lon: bs.st.lon }, false); return; }
     if (settings.orm !== 'aus' && map.getZoom() >= 14 && e.latlng) tapRail(e.latlng);
   });
-  map.on('move zoom', () => { dirty = true; });
+  // Bei jeder Kartenbewegung (Ziehen, Folgen, Zwei-Finger-Zoom) die Züge sofort zeichnen, damit sie nicht hinterherhinken
+  map.on('move zoom', () => { if (animZoom || document.hidden) dirty = true; else drawNow(); });
   map.on('zoomstart', () => { zooming = true; });
-  map.on('zoomanim', () => { cv.style.opacity = '0'; });
-  map.on('zoomend', () => { cv.style.opacity = '1'; zooming = false; followAcc.x = followAcc.y = 0; dirty = true; });
+  map.on('zoomanim', () => { cv.style.opacity = '0'; animZoom = true; });
+  map.on('zoomend', () => { cv.style.opacity = '1'; zooming = false; animZoom = false; followUntil = 0; dirty = true; });
   map.on('dragstart', () => { if (sel && sel.follow) { sel.follow = false; renderHead(); syncWake(); } });
   map.on('resize', resize);
   let viewT = null;

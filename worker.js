@@ -5,6 +5,7 @@
  *
  * /api/status   → { db, tw }  (sind DB-Schlüssel bzw. Träwelling-Zugang hinterlegt?)
  * /api/tw/…     → Träwelling-Anbindung (Anmeldung, Check-in), siehe unten
+ * /api/osm/rail  → Signale und Gleise an einer Stelle (OpenStreetMap), siehe unten
  * /api/db/zug   → Verspätungsgründe, Hinweise und Störungen der DB für einen Zug an einem Halt
  *                 ?eva=8000105&t=<geplante Zeit, ms>&nr=593&kat=ICE&linie=
  *
@@ -55,6 +56,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/tw/')) return handleTw(request, env, url);
     if (url.pathname.startsWith('/api/push/')) return handlePush(request, env, url);
+    if (url.pathname.startsWith('/api/osm/')) return handleOsm(request, env, url, ctx);
     if (request.method !== 'GET') return json({ error: 'Nur GET' }, 405);
     // Nur Aufrufe aus der eigenen Seite (Browser schicken diese Kopfzeilen mit)
     const site = request.headers.get('Sec-Fetch-Site');
@@ -63,7 +65,7 @@ export default {
       return json({ error: 'Nicht erlaubt' }, 403);
     }
     const hasKey = !!(env.DB_CLIENT_ID && env.DB_API_KEY);
-    if (url.pathname === '/api/status') return json({ db: hasKey, tw: !!(env.TW_CLIENT_ID && env.TW_CLIENT_SECRET), push: !!env.WECKER, v: 4, api: 'openboards' });
+    if (url.pathname === '/api/status') return json({ db: hasKey, tw: !!(env.TW_CLIENT_ID && env.TW_CLIENT_SECRET), push: !!env.WECKER, osm: true, v: 5, api: 'openboards' });
     if (url.pathname === '/api/db/zug') {
       if (!hasKey) return json({ error: 'Kein DB-API-Schlüssel hinterlegt' }, 501);
       try {
@@ -291,7 +293,7 @@ const TW = 'https://traewelling.de';
 const TW_SCOPES = 'read-statuses write-statuses read-statistics';
 const TW_OLD_SCOPES = 'read-statuses write-statuses';
 const CK_A = '__Host-tw_a', CK_R = '__Host-tw_r', CK_O = '__Host-tw_o';
-const UA = 'Gleisblick/1.8 (Train-Radar; +https://github.com/PixlCheesecake/Train-Radar)';
+const UA = 'Gleisblick/2.0 (Train-Radar; +https://github.com/PixlCheesecake/Train-Radar)';
 const GRUND = new Set(['abgelehnt', 'sitzung', 'token', 'nicht-eingerichtet', 'fehler']);
 
 async function handleTw(request, env, url) {
@@ -889,3 +891,79 @@ async function sendPush(endpoint, vapid) {
     headers: { TTL: '900', Urgency: 'high', Topic: 'wecker', Authorization: 'vapid t=' + unsigned + '.' + b64u(sig) + ', k=' + vapid.pub, 'Content-Length': '0' }
   });
 }
+
+/* ======================================================================
+ * Signale und Gleise aus OpenStreetMap (für das Antippen der Gleiskarte)
+ *
+ * /api/osm/rail?lat=&lon=&r=   → { elements: [...], src }   (Aufbau wie bei der Overpass API)
+ *
+ * Der Worker fragt zuerst die Overpass API, bei Fehlern die OpenStreetMap-API (kleiner Ausschnitt).
+ * Ergebnisse bleiben einen Tag im Cloudflare-Zwischenspeicher, damit die Server geschont werden.
+ * ====================================================================== */
+const OVERPASS_SRV = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OSM_API = 'https://api.openstreetmap.org/api/0.6/map.json';
+const RAIL_WAY = /^(rail|light_rail|narrow_gauge|tram|subway|funicular|monorail)$/;
+
+async function handleOsm(request, env, url, ctx) {
+  const site = request.headers.get('Sec-Fetch-Site'), origin = request.headers.get('Origin');
+  if ((site && site !== 'same-origin' && site !== 'none') || (origin && safeHost(origin) !== url.host)) return json({ error: 'Nicht erlaubt' }, 403);
+  if (request.method !== 'GET' || url.pathname !== '/api/osm/rail') return json({ error: 'Nicht gefunden' }, 404);
+  const q = url.searchParams, lat = +q.get('lat'), lon = +q.get('lon'), r = Math.round(+q.get('r'));
+  if (!(lat >= 34 && lat <= 72 && lon >= -25 && lon <= 45 && r >= 10 && r <= 80)) return json({ error: 'Ungültige Position' }, 400);
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const key = new Request('https://gleisblick.cache/osm-rail/' + lat.toFixed(5) + '/' + lon.toFixed(5) + '/' + r);
+  if (cache) {
+    const hit = await cache.match(key);
+    if (hit) return new Response(hit.body, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Quelle': 'cache' } });
+  }
+  const tried = [];
+  const query = '[out:json][timeout:12];(node(around:' + r + ',' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')["railway"="signal"];' +
+    'way(around:' + r + ',' + lat.toFixed(6) + ',' + lon.toFixed(6) + ')["railway"~"^(rail|light_rail|narrow_gauge|tram|subway|funicular|monorail)$"];);out body geom 40;';
+  const overpass = async (srv, ms) => {
+    try {
+      const res = await fetchT(srv, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', 'User-Agent': UA }, body: 'data=' + encodeURIComponent(query) }, ms);
+      if (!res.ok) throw new Error(String(res.status));
+      const j = await res.json().catch(() => null);
+      if (!j || !Array.isArray(j.elements)) throw new Error('ungültig');
+      return { elements: j.elements.slice(0, 200), src: hostOf(srv) };
+    } catch (e) { tried.push(hostOf(srv) + ' ' + (e && e.name === 'TimeoutError' ? 'Zeitüberschreitung' : e && /^\d+$|ungültig/.test(e.message) ? e.message : 'nicht erreichbar')); throw e; }
+  };
+  // Erst der Hauptserver; klappt das nicht, laufen zweiter Server und OpenStreetMap-API gleichzeitig, der schnellere gewinnt
+  let out = await overpass(OVERPASS_SRV[0], 6000).catch(() => null);
+  if (!out) {
+    out = await Promise.any([
+      overpass(OVERPASS_SRV[1], 8000),
+      osmApiRail(lat, lon, r).catch(e => { tried.push('api.openstreetmap.org ' + (e && e.name === 'TimeoutError' ? 'Zeitüberschreitung' : e.message || 'Fehler')); throw e; })
+    ]).catch(() => null);
+  }
+  if (!out) return json({ error: 'OpenStreetMap-Server nicht erreichbar', tried }, 502);
+  const body = JSON.stringify(out);
+  if (cache && ctx && ctx.waitUntil) ctx.waitUntil(cache.put(key, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } })));
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Quelle': out.src } });
+}
+
+// Ersatz: kleiner Kartenausschnitt der OpenStreetMap-API, daraus Signale und Gleise wie bei Overpass zusammensetzen
+async function osmApiRail(lat, lon, r) {
+  const R = Math.max(r, 150), dLat = R / 110540, dLon = R / (111320 * Math.cos(lat * Math.PI / 180));
+  const bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(v => v.toFixed(6)).join(',');
+  const res = await fetchT(OSM_API + '?bbox=' + bbox, { headers: { Accept: 'application/json', 'User-Agent': UA } }, 9000);
+  if (!res.ok) throw new Error(String(res.status));
+  const j = await res.json(), nodes = new Map(), els = Array.isArray(j.elements) ? j.elements : [];
+  for (const e of els) if (e.type === 'node') nodes.set(e.id, e);
+  const m = (a, b) => Math.hypot((b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), (b.lat - a.lat) * 110540);
+  const P = { lat, lon }, out = [];
+  for (const e of els) {
+    if (e.type === 'node' && e.tags && e.tags.railway === 'signal' && m(P, e) <= r * 1.5) out.push({ type: 'node', id: e.id, lat: e.lat, lon: e.lon, tags: e.tags });
+  }
+  for (const e of els) {
+    if (e.type !== 'way' || !e.tags || !RAIL_WAY.test(e.tags.railway || '')) continue;
+    const geometry = (e.nodes || []).map(id => nodes.get(id)).filter(Boolean).map(n => ({ lat: n.lat, lon: n.lon }));
+    if (geometry.length) out.push({ type: 'way', id: e.id, tags: e.tags, geometry });
+  }
+  return { elements: out.slice(0, 200), src: 'api.openstreetmap.org' };
+}
+function fetchT(u, o, ms) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(new DOMException('Zeitüberschreitung', 'TimeoutError')), ms);
+  return fetch(u, Object.assign({}, o, { signal: ac.signal })).finally(() => clearTimeout(t));
+}
+const hostOf = u => { try { return new URL(u).hostname; } catch (e) { return u; } };
