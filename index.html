@@ -159,6 +159,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     <p>Zugdaten: <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> (MOTIS), ehrenamtlich betrieben, nur nicht-kommerziell. <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a></p>
     <p>Gleiskarte: <a href="https://www.openrailwaymap.org/" target="_blank" rel="noopener">OpenRailwayMap</a> (CC-BY-SA 2.0). Karte: © OpenStreetMap-Mitwirkende (mit CARTO-Schlüssel zusätzlich © CARTO).</p>
     <p>RIL100-Kürzel: Stationsdaten der DB Station&amp;Service AG (CC BY 4.0), aufbereitet von <a href="https://github.com/derf/Travel-Status-DE-IRIS" target="_blank" rel="noopener">Travel::Status::DE::IRIS</a>.</p>
+    <p><b>Tempo ist geschätzt.</b> Gleisblick rechnet zwischen zwei Halten mit typischem Anfahren und Bremsen je Zugart und mit der Fahrzeit laut Echtzeit. Langsamfahrstellen oder Halte am Signal sind darin nicht enthalten.</p>
+    <p>Verspätungsgründe, Störungs- und Zughinweise: Deutsche Bahn, Timetables API (CC BY 4.0), über den eigenen Cloudflare-Worker – <span id="dbState">wird geprüft …</span> „Lage auf der Strecke“ ohne DB-Schlüssel: aus Echtzeit und Fahrplan berechnet.</p>
+    <p>Zugbilder sind gezeichnete Symbolbilder je Zugart. Welche Baureihe tatsächlich fährt, steht in keinen offenen Daten.</p>
     <p>Wagenreihung &amp; Details: <a href="https://bahn.expert/" target="_blank" rel="noopener">bahn.expert</a>, ein unabhängiges Projekt. Gleisblick ist kein Angebot der Deutschen Bahn.</p>
     <p id="kontakt" hidden></p>
     <p>Datenschutz: keine Tracker, kein Konto. Favoriten und Einstellungen bleiben nur in diesem Browser. Beim Laden ruft der Browser Karten und Daten direkt bei den genannten Diensten ab, die dabei deine IP-Adresse sehen.</p>
@@ -171,7 +174,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .grab{flex:none;width:100%;height:22px;border:0;background:none;display:grid;place-items:center}
 .grab::before{content:"";width:40px;height:5px;border-radius:3px;background:var(--line)}
 .sh-head{flex:none;padding:0 14px 10px}
-.sh-body{overflow:auto;padding:0 14px 16px;overscroll-behavior:contain;border-top:1px solid var(--line)}
+.sh-body{position:relative;overflow:auto;padding:0 14px 16px;overscroll-behavior:contain;border-top:1px solid var(--line)}
 @media (min-width:900px){.sheet{left:10px;right:auto;width:430px;top:calc(110px + env(safe-area-inset-top));bottom:10px;max-height:none;border-radius:16px}.grab{display:none}.sheet{padding-top:12px}}
 .ttl-row{display:flex;align-items:flex-start;gap:10px}
 .ttl-row .badge{font-size:15px;padding:4px 9px;margin-top:2px}
@@ -227,6 +230,39 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .bar{height:8px;border-radius:4px;background:var(--bg2);overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;background:#16a34a}
 .sh-body .row{padding:9px 0}
+.facts .vthumb{border:0;background:none;padding:0;width:64px;height:16px;display:inline-block;vertical-align:middle;margin-right:2px}
+.facts>span:first-child{display:inline-flex;align-items:center;gap:6px}
+.facts .vthumb svg{width:64px;height:16px;display:block}
+.spd{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.spd b{font-variant-numeric:tabular-nums;font-size:14px}
+.spd small{font-size:11px}
+.gauge{display:inline-block;width:34px;height:6px;border-radius:3px;background:var(--bg2);overflow:hidden}
+.gauge i{display:block;height:100%;background:linear-gradient(90deg,#16a34a,#eab308 55%,#dc2626) 0 0/34px 100% no-repeat;transition:width .9s linear}
+.why{display:flex;align-items:center;gap:8px;width:100%;margin-top:9px;border:0;border-radius:10px;padding:8px 10px;background:#fef3c7;color:#78350f;text-align:left;font-size:13px;line-height:1.3}
+.why span{flex:1;min-width:0}
+.why em{flex:none;font-style:normal;font-weight:700;font-size:12px}
+.why em::after{content:" ›"}
+.lage{margin:12px 0 0}
+.lage h4,.sh-body h4.sec{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);font-weight:700}
+.sh-body h4.sec{margin:16px 0 0}
+.lage ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.lage li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:9px;font-size:14px;line-height:1.35;align-items:start}
+.lage li i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--bg2);color:var(--mut);font-weight:800}
+.lage li.warn i{background:#fef3c7;color:#92400e}
+.lage li.up i{background:#fee2e2;color:#b91c1c}
+.lage li.down i{background:#dcfce7;color:#166534}
+.lage small{color:var(--mut)}
+.lage .blk{display:block;margin-top:2px}
+.lage .src{font-size:11px;color:var(--mut);margin:8px 0 0}
+.veh{display:flex;align-items:center;gap:12px;margin:14px 0 0;padding:10px 12px;border-radius:12px;background:var(--bg2);--tb:#f8fafc;--to:#94a3b8}
+.veh-img{flex:none;width:118px;display:flex;flex-direction:column;align-items:center}
+.veh-img svg{width:118px;height:auto;display:block}
+.veh-img small{font-size:10px;color:var(--mut);margin-top:1px}
+.veh-txt{display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0}
+.veh-txt b{font-size:14px}
+.veh-txt .mut{color:var(--mut);font-size:12px}
+.veh-txt a{color:var(--acc);font-weight:650;text-decoration:none;margin-top:2px;font-size:13px;white-space:nowrap}
+@media (prefers-color-scheme:dark){.why{background:#422006;color:#fde68a}.lage li.warn i{background:#422006;color:#fde68a}.lage li.up i{background:#450a0a;color:#fca5a5}.lage li.down i{background:#052e16;color:#86efac}.veh,.facts .vthumb{--tb:#e5e7eb;--to:#64748b}}
 @media (prefers-color-scheme:dark){.alert{background:#7f1d1d;color:#fecaca}}
 @media (prefers-color-scheme:dark){.stop .trk.chg,.dep .trk.chg{background:#7f1d1d;color:#fecaca}}
 </style>
@@ -365,12 +401,15 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const L = segLine(s), span = s.arr - s.dep;
     let f = span > 0 ? (t - s.dep) / span : 1;
     f = Math.max(0, Math.min(1, f));
-    const d = f * L.len, p = pointAtDist(L, d), step = Math.max(150, L.len * 0.003);
+    const mp = s.mp || (s.mp = motionProfile(L.len, span / 1000, s.cat));
+    const mo = motionAt(mp, (t - s.dep) / 1000);
+    const d = Math.max(0, Math.min(L.len, mo.s)), p = pointAtDist(L, d), step = Math.max(150, L.len * 0.003);
     let a = p, b = pointAtDist(L, d + step);
     if (d + step > L.len) { a = pointAtDist(L, Math.max(0, d - step)); b = p; }
     const dd = s.dep - s.sdep, ad = s.arr - s.sarr;
     return { lat: p[0], lng: p[1], dirFrom: a, dirTo: b, moving: true, rt: s.rt, f,
-      delay: dd + (ad - dd) * f, from: s.from.name, to: s.to.name, kmh: span > 0 ? L.len / span * 3600 : null };
+      delay: dd + (ad - dd) * f, from: s.from.name, to: s.to.name,
+      avg: span > 0 ? L.len / span * 3600 : null, kmh: mo.v * 3.6, vmax: mp.v * 3.6 };
   }
 
   /* "RE30 (4172)" → {cat:'RE', line:'RE30', num:'4172'} · "ICE 597" → {cat:'ICE', num:'597'} · "S3" → {cat:'S', line:'S3'} */
@@ -455,7 +494,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   }
 
   /* Position eines Zuges aus Zuglauf (Halte + Geometrie) */
-  function trackPos(track, stops, t) {
+  function trackPos(track, stops, t, cat) {
     if (!track || stops.length < 2) return null;
     for (let i = 0; i < stops.length; i++) {
       const s = stops[i], a = s.arr ?? s.dep, d = s.dep ?? s.arr;
@@ -468,12 +507,14 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       if (na != null && d < t && t < na) {
         const f = (t - d) / (na - d);
         const c0 = track.cum[s.ti], c1 = track.cum[n.ti];
-        const dd = c0 + (c1 - c0) * f, p = pointAtDist(track, dd);
+        const mp = motionProfile(c1 - c0, (na - d) / 1000, cat), mo = motionAt(mp, (t - d) / 1000);
+        const dd = c0 + Math.max(0, Math.min(c1 - c0, mo.s)), p = pointAtDist(track, dd);
         const step = 200;
         let a2 = p, b2 = pointAtDist(track, dd + step);
         if (dd + step > track.len) { a2 = pointAtDist(track, dd - step); b2 = p; }
         const d0 = (s.dep ?? 0) - (s.sdep ?? s.dep ?? 0), d1 = (n.arr ?? n.dep ?? 0) - (n.sarr ?? n.sdep ?? n.arr ?? n.dep ?? 0);
-        return { lat: p[0], lng: p[1], dirFrom: a2, dirTo: b2, moving: true, rt: true, f, delay: d0 + (d1 - d0) * f, from: s.name, to: n.name, kmh: na > d ? (c1 - c0) / (na - d) * 3600 : null };
+        return { lat: p[0], lng: p[1], dirFrom: a2, dirTo: b2, moving: true, rt: true, f, delay: d0 + (d1 - d0) * f, from: s.name, to: n.name,
+          avg: na > d ? (c1 - c0) / (na - d) * 3600 : null, kmh: mo.v * 3.6, vmax: mp.v * 3.6 };
       }
     }
     return null;
@@ -488,10 +529,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         if (!p) continue;
         const st = { name: p.name, stopId: p.parentId || p.stopId, lat: p.lat, lon: p.lon,
           arr: tsv(p.arrival), sarr: tsv(p.scheduledArrival), dep: tsv(p.departure), sdep: tsv(p.scheduledDeparture),
-          track: p.track || '', strack: p.scheduledTrack || '', cancelled: !!p.cancelled };
+          track: p.track || '', strack: p.scheduledTrack || '', cancelled: !!p.cancelled,
+          rarr: p.arrivalTimestampReason || '', rdep: p.departureTimestampReason || '', alerts: p.alerts || null };
         const last = stops[stops.length - 1];
         if (last && last.stopId === st.stopId) {
-          if (st.dep != null) { last.dep = st.dep; last.sdep = st.sdep; }
+          if (st.dep != null) { last.dep = st.dep; last.sdep = st.sdep; last.rdep = st.rdep; }
           continue;
         }
         stops.push(st);
@@ -586,9 +628,100 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     return best;
   }
 
+  /* ---------- Fahrdynamik (geschätzt) ----------
+     Zwischen zwei Halten: anfahren – fahren – bremsen (Trapezprofil).
+     Aus Streckenlänge und Fahrzeit laut Fahrplan/Echtzeit, mit typischer
+     Beschleunigung und Bremsung je Verkehrsart. Ergibt Position und Tempo. */
+  const ACC = { fern: [0.45, 0.6], regio: [0.7, 0.75], sbahn: [0.9, 0.9], stadt: [1.1, 1.1] };
+  function motionProfile(D, T, cat) {
+    if (!(D > 30) || !(T > 1)) return { D: D > 0 ? D : 0, T: T > 0 ? T : 0, lin: true, v: T > 0 && D > 0 ? D / T : 0 };
+    const ab = ACC[cat] || ACC.regio, a0 = ab[0], b0 = ab[1];
+    const k = 0.5 * (1 / a0 + 1 / b0), disc = T * T - 4 * k * D;
+    if (disc >= 0) {
+      const v = (T - Math.sqrt(disc)) / (2 * k), ta = v / a0, tb = v / b0;
+      return { D, T, v, a: a0, b: b0, ta, tb, tc: Math.max(0, T - ta - tb) };
+    }
+    // Fahrzeit zu knapp für die üblichen Werte (Fahrplan ist auf Minuten gerundet):
+    // je ein Viertel der Zeit anfahren und bremsen, dazwischen gleichmäßig
+    const ta = T / 2 * (1 / a0) / (1 / a0 + 1 / b0), tb = T / 2 - ta, v = D / (T - T / 4);
+    return { D, T, v, a: v / ta, b: v / tb, ta, tb, tc: T / 2 };
+  }
+  function motionAt(p, tau) {
+    if (!(tau > 0)) return { s: 0, v: 0 };
+    if (tau >= p.T) return { s: p.D, v: 0 };
+    if (p.lin) return { s: p.D * tau / p.T, v: p.v };
+    if (tau < p.ta) return { s: 0.5 * p.a * tau * tau, v: p.a * tau };
+    if (tau < p.ta + p.tc) return { s: 0.5 * p.a * p.ta * p.ta + p.v * (tau - p.ta), v: p.v };
+    const r = p.T - tau;
+    return { s: p.D - 0.5 * p.b * r * r, v: p.b * r };
+  }
+
+  /* ---------- Verlauf der Verspätung ----------
+     Wo ist Verspätung entstanden, wo wurde aufgeholt? Vergleicht die Echtzeit an
+     aufeinanderfolgenden Halten. past = schon passiert, sonst Prognose der Bahn. */
+  function delayStory(stops, t) {
+    const ev = [], dm = (a, s) => a != null && s != null ? Math.round((a - s) / 60000) : null;
+    let prev = null;
+    for (let i = 0; i < stops.length; i++) {
+      const s = stops[i];
+      if (s.cancelled) continue;
+      const da = dm(s.arr, s.sarr), dd = dm(s.dep, s.sdep);
+      if (prev && da != null) {
+        const d = da - prev.d;
+        if (Math.abs(d) >= 2) ev.push({ kind: 'run', from: prev.name, to: s.name, delta: d, past: s.arr <= t, i });
+      }
+      if (da != null && dd != null && Math.abs(dd - da) >= 2) ev.push({ kind: 'dwell', at: s.name, delta: dd - da, past: s.dep <= t, i });
+      const d = dd != null ? dd : da;
+      if (d != null) prev = { name: s.name, d };
+    }
+    return ev;
+  }
+
+  /* Wie viele Züge in der Nähe sind ebenfalls verspätet? (nur Bahn, nur mit Echtzeit) */
+  function nearbyDelays(list, lat, lng, selfId, radius) {
+    let n = 0, late = 0, sum = 0;
+    for (const x of list) {
+      const p = x.pos, s = x.v.seg;
+      if (!p.rt || s.cat === 'stadt' || s.trips.some(tr => tr.id === selfId)) continue;
+      if (Math.abs(p.lat - lat) > 0.4 || Math.abs(p.lng - lng) > 0.6) continue;
+      if (dist([lat, lng], [p.lat, p.lng]) > radius) continue;
+      n++;
+      const m = Math.round(p.delay / 60000);
+      if (m >= 5) { late++; sum += m; }
+    }
+    return { n, late, avg: late ? Math.round(sum / late) : 0 };
+  }
+
+  /* Zugname → Angaben für die DB-Abfrage (Gattung, Zugnummer, Linie) */
+  function dbQuery(name, shortName) {
+    const sh = String(shortName || '').trim(), a = parseName(name), b = /^\d{1,6}$/.test(sh) ? { num: sh } : sh ? parseName(sh) : {};
+    const cat = a.cat || b.cat || '';
+    const num = a.num || b.num || '';
+    let line = a.line || b.line || '';
+    if (line && cat && line.toUpperCase().startsWith(cat)) line = line.slice(cat.length);
+    if (!/^[A-Za-z0-9]{1,6}$/.test(line)) line = '';
+    return { kat: /^[A-ZÄÖÜ]{1,6}$/.test(cat) ? cat : '', nr: /^\d{1,6}$/.test(num) ? num : '', linie: line.toUpperCase() };
+  }
+
+  /* Zuggattung → Klartext und Art des Symbolbilds */
+  const GATTUNG = {
+    ICE: 'Intercity-Express', ICD: 'Intercity-Express Sprinter', ECE: 'Eurocity-Express', TGV: 'TGV', IC: 'Intercity', EC: 'Eurocity',
+    EN: 'Euronight', NJ: 'Nightjet', RJ: 'Railjet', RJX: 'Railjet Xpress', FLX: 'FlixTrain', EST: 'Eurostar', WB: 'Westbahn',
+    IRE: 'Interregio-Express', RE: 'Regional-Express', RB: 'Regionalbahn', MEX: 'Metropolexpress', RS: 'Regio-S-Bahn',
+    S: 'S-Bahn', U: 'U-Bahn', STR: 'Straßenbahn', TRAM: 'Straßenbahn', ALX: 'alex', ERB: 'eurobahn', NWB: 'NordWestBahn', VIA: 'VIAS'
+  };
+  function vehicleKind(cat, name) {
+    const g = (parseName(name).cat || '').toUpperCase();
+    if (cat === 'fern') return /^(ICE|ICD|ECE|TGV|EST|RJX)$/.test(g) ? 'hgv' : 'ic';
+    if (cat === 'sbahn') return 'sbahn';
+    if (cat === 'stadt') return g === 'U' ? 'sbahn' : 'tram';
+    return 'regio';
+  }
+
   root.GB = { CATS, MODE_CAT, RAIL_MODES, normStations, delayStats, searchRil, nearestRil, nameSim, decodePolyline, dist, prepLine, pointAtDist, precisionFor,
     normSeg, normSegs, segLine, vehiclesAt, vehiclePos, parseName, norm, matchScore, searchTrains,
-    shortName, bxTrain, bxStation, locateStops, trackPos, buildStops, buildTrack, now: () => Date.now() };
+    shortName, bxTrain, bxStation, locateStops, trackPos, buildStops, buildTrack,
+    motionProfile, motionAt, delayStory, nearbyDelays, dbQuery, GATTUNG, vehicleKind, now: () => Date.now() };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 
@@ -749,7 +882,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
   function selPosFallback(t) {
     if (!sel) return null;
-    const tp = sel.track ? GB.trackPos(sel.track, sel.stops, t) : null;
+    const tp = sel.track ? GB.trackPos(sel.track, sel.stops, t, sel.cat) : null;
     if (tp) return tp;
     const v = GB.vehiclesAt(index.segs, t).find(v => v.seg.trips.some(tr => tr.id === sel.tripId));
     return v ? GB.vehiclePos(v, t) : null;
@@ -850,7 +983,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         const q = selItem ? selItem.q : P([pos.lat, pos.lng]);
         const cat = GB.CATS[sel.cat] || GB.CATS.fern;
         const fill = settings.color === 'delay' ? delayColor(minOf(pos.delay), pos.rt) : cat.color;
-        drawTrain(q, pos, fill, cat.r * scale + 1.5, true, labelOf(sel.name));
+        const spl = pos.moving && pos.kmh > 3 && pos.kmh < 360 ? ' · ' + Math.round(pos.kmh) + ' km/h' : '';
+        drawTrain(q, pos, fill, cat.r * scale + 1.5, true, labelOf(sel.name) + spl);
         if (selItem) hits.push({ x: q.x, y: q.y, v: selItem.v });
         selDrawn = true;
         sel.pos = pos;
@@ -912,6 +1046,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const before = lastCount;
     draw();
     if (lastCount !== before) renderStatus();
+    if (sel && ts - lastSpd > 900) { lastSpd = ts; updateSpeed(); }
     if (followTarget && !flying) {
       const c = map.latLngToContainerPoint(followTarget), vc = viewCenter();
       const dx = c.x - vc.x, dy = c.y - vc.y;
@@ -1222,15 +1357,28 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         s.dest = (leg.tripTo && leg.tripTo.name) || (leg.to && leg.to.name) || '';
         s.rt = !!leg.realTime;
         s.cancelled = !!(leg.cancelled || leg.tripCancelled);
+        s.short = leg.tripShortName || '';
       }
       s.stops = GB.buildStops(it);
+      // Meldungen der Verkehrsunternehmen (GTFS-RT), sofern vorhanden: Fahrt und die nächsten Halte
+      const al = [], seenA = new Set(), now = GB.now();
+      const addA = a => {
+        if (!a || !a.headerText) return;
+        const k = a.headerText + '|' + (a.descriptionText || '');
+        if (seenA.has(k)) return;
+        seenA.add(k);
+        al.push({ head: a.headerText, text: a.descriptionText && a.descriptionText !== a.headerText ? a.descriptionText.slice(0, 280) : '' });
+      };
+      for (const l of it.legs || []) (l.alerts || []).forEach(addA);
+      s.stops.filter(p => (p.dep ?? p.arr) > now).slice(0, 2).forEach(p => (p.alerts || []).forEach(addA));
+      s.alerts = al.slice(0, 4);
       s.track = GB.buildTrack(it);
       if (s.track) GB.locateStops(s.track, s.stops);
       if (s.name) setHash('zug=' + encodeURIComponent(s.name));
     } catch (e) {
       if (sel === s) s.error = e;
     } finally {
-      if (sel === s) { s.loading = false; dirty = true; renderSheet(); }
+      if (sel === s) { s.loading = false; dirty = true; renderSheet(); if (dbOn) loadDb(s); }
     }
   }
 
@@ -1256,6 +1404,197 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   }
   const trackTag = (tr, st) => tr ? '<span class="trk' + (st && st !== tr ? ' chg' : '') + '"' + (st && st !== tr ? ' title="Gleiswechsel, geplant: ' + esc(st) + '"' : '') + '>Gl. ' + esc(tr) + '</span>' : '<span></span>';
 
+  /* ---------- Tempo (geschätzt) ---------- */
+  const VSCALE = { fern: 300, regio: 200, sbahn: 160, stadt: 80 };
+  function speedInfo(pos, cat) {
+    if (!pos) return null;
+    if (!pos.moving) return { kmh: 0, txt: 'steht', pct: 0 };
+    const k = pos.kmh;
+    if (!(k >= 0) || k > 360) return null;
+    return { kmh: k, txt: '≈ ' + Math.round(k) + ' km/h', pct: Math.min(100, k / (VSCALE[cat] || 300) * 100) };
+  }
+  let lastSpd = 0;
+  function updateSpeed() {
+    if (!sel || sheet.hidden || sheetKind !== 'train') return;
+    const el = document.getElementById('liveV'), fill = document.getElementById('liveG');
+    if (!el) { if (sel.pos) renderHead(); return; }
+    const sp = speedInfo(sel.pos, sel.cat);
+    if (!sp) return;
+    if (String(sp.kmh > 0) !== el.parentNode.dataset.moving) { renderHead(); return; }
+    if (el.textContent !== sp.txt) el.textContent = sp.txt;
+    if (fill) fill.style.width = sp.pct.toFixed(1) + '%';
+  }
+
+  /* ---------- Fahrzeug: Symbolbild je Zugart (selbst gezeichnet, keine echte Baureihe) ---------- */
+  function trainSvg(kind, col) {
+    const W = 'var(--tb,#f8fafc)', S = 'var(--to,#94a3b8)', G = '#334155';
+    const wh = xs => xs.map(x => '<circle cx="' + x + '" cy="35.2" r="2.5" fill="' + G + '"/>').join('');
+    const pan = x => '<path d="M' + (x - 6) + ' 6.5h12M' + (x - 4) + ' 6.5l4 4 4-4" fill="none" stroke="' + S + '" stroke-width="1.3"/>';
+    const win = (x0, x1, y, h, step, w) => { let r = ''; for (let x = x0; x + w <= x1; x += step) r += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="1.2" fill="' + G + '"/>'; return r; };
+    let b = '';
+    if (kind === 'hgv') {
+      b = pan(42) + '<rect x="4" y="11" width="76" height="22" rx="3" fill="' + W + '" stroke="' + S + '"/>' +
+        '<path d="M83 11H128C145 11 157 20 163 29Q164.5 33 159 33H83Z" fill="' + W + '" stroke="' + S + '"/>' +
+        '<rect x="8" y="16" width="68" height="6" rx="1.5" fill="' + G + '"/><rect x="87" y="16" width="38" height="6" rx="1.5" fill="' + G + '"/>' +
+        '<path d="M130 15.5C140 15.5 148 19 152 23H130Z" fill="' + G + '"/>' +
+        '<rect x="4.5" y="26.5" width="75" height="2.6" fill="' + col + '"/><path d="M83.5 26.5H158L160 29.1H83.5Z" fill="' + col + '"/>' +
+        wh([14, 25, 59, 70, 93, 104, 139, 150]);
+    } else if (kind === 'ic') {
+      b = pan(124) + '<rect x="4" y="12" width="92" height="21" rx="2.5" fill="' + W + '" stroke="' + S + '"/>' + win(9, 92, 16, 6, 9, 6.2) +
+        '<rect x="4.5" y="26.5" width="91" height="2.6" fill="' + col + '"/>' +
+        '<path d="M99 12H150L161 20.5V33H99Z" fill="' + col + '" stroke="' + S + '"/><path d="M150.5 14.5L157.5 20.5H150.5Z" fill="' + G + '"/>' +
+        '<rect x="104" y="16" width="5" height="7" rx="1" fill="' + G + '"/>' + wh([14, 25, 75, 86, 108, 119, 141, 152]);
+    } else if (kind === 'regio') {
+      b = pan(60) + '<rect x="4" y="8" width="104" height="25" rx="3" fill="' + col + '" stroke="' + S + '"/>' + win(9, 104, 12, 5.5, 8.5, 6) + win(9, 104, 21, 5.5, 8.5, 6) +
+        '<path d="M111 8H149Q161 9.5 164 22V33H111Z" fill="' + col + '" stroke="' + S + '"/>' + win(115, 146, 12, 5.5, 8.5, 6) + win(115, 146, 21, 5.5, 8.5, 6) +
+        '<path d="M150 10.5Q158 12 160.5 20H150Z" fill="' + G + '"/>' + wh([16, 28, 84, 96, 121, 133, 146, 157]);
+    } else if (kind === 'sbahn') {
+      b = pan(52) + '<rect x="4" y="10" width="94" height="23" rx="3" fill="' + W + '" stroke="' + S + '"/>' +
+        '<path d="M101 10H150Q160 11.5 162.5 22V33H101Z" fill="' + W + '" stroke="' + S + '"/>' +
+        '<rect x="4.5" y="24" width="93" height="8.5" fill="' + col + '"/><path d="M101.5 24H162.2V32.5H101.5Z" fill="' + col + '"/>' +
+        win(9, 96, 14, 7, 11, 8) + win(106, 146, 14, 7, 11, 8) + '<path d="M149 12.5Q157 14 159 21H149Z" fill="' + G + '"/>' +
+        '<rect x="30" y="13" width="7" height="19" rx="1" fill="' + W + '" stroke="' + S + '" stroke-width=".8"/><rect x="66" y="13" width="7" height="19" rx="1" fill="' + W + '" stroke="' + S + '" stroke-width=".8"/>' +
+        '<rect x="126" y="13" width="7" height="19" rx="1" fill="' + W + '" stroke="' + S + '" stroke-width=".8"/>' + wh([14, 25, 78, 89, 112, 123, 145, 155]);
+    } else {
+      b = pan(84) + '<path d="M14 12H154Q162 12 163 20V33H5V20Q6 12 14 12Z" fill="' + col + '" stroke="' + S + '"/>' +
+        win(14, 156, 15.5, 9, 13, 10) + '<rect x="5.5" y="28" width="157" height="2" fill="' + W + '" opacity=".75"/>' + wh([22, 32, 79, 89, 136, 146]);
+    }
+    return '<svg viewBox="0 0 168 40" aria-hidden="true"><path d="M1 38.5H167" stroke="' + S + '" stroke-width="1.6"/>' + b + '</svg>';
+  }
+  function gattungOf(s) {
+    const pn = GB.parseName(s.name);
+    return { pn, text: pn.cat ? (GB.GATTUNG[pn.cat] || pn.cat) : (GB.CATS[s.cat] || GB.CATS.fern).label };
+  }
+  function vehicleHtml(s) {
+    const col = (GB.CATS[s.cat] || GB.CATS.fern).color, g = gattungOf(s), bx = GB.bxTrain(s.name);
+    const num = g.pn.num || (GB.dbQuery(s.name, s.short).nr);
+    return '<div class="veh" id="vehCard"><div class="veh-img">' + trainSvg(GB.vehicleKind(s.cat, s.name), col) + '<small>Symbolbild</small></div>' +
+      '<div class="veh-txt"><b>' + esc(g.text) + '</b>' + (num ? '<span>Zugnummer ' + esc(num) + '</span>' : '') +
+      (s.agency ? '<span>' + esc(s.agency) + '</span>' : '') +
+      '<span class="mut">Die genaue Baureihe steht in keinen offenen Daten.</span>' +
+      (bx ? '<a href="' + esc(bx) + '" target="_blank" rel="noopener">Wagenreihung: bahn.expert ↗</a>' : '') + '</div></div>';
+  }
+
+  /* ---------- Lage auf der Strecke ---------- */
+  const sn = n => esc(GB.shortName(n));
+  function storyItem(e) {
+    const m = Math.abs(e.delta), up = e.delta > 0;
+    let h;
+    if (e.kind === 'run') h = up ? '<b>+' + m + ' Min</b> zwischen ' + sn(e.from) + ' und ' + sn(e.to) : '<b>' + m + ' Min aufgeholt</b> zwischen ' + sn(e.from) + ' und ' + sn(e.to);
+    else h = up ? '<b>' + m + ' Min länger</b> in ' + sn(e.at) + ' gehalten' : '<b>' + m + ' Min aufgeholt</b> durch kürzeren Halt in ' + sn(e.at);
+    if (!e.past) h = 'Erwartet: ' + h;
+    return { ic: up ? '+' : '−', cls: up ? 'up' : 'down', h, ev: e };
+  }
+  function lageItems(s, t) {
+    const items = [], db = s.db && s.db.data && s.db.data.gefunden ? s.db.data : null;
+    if (db) {
+      db.gruende.forEach((g, i) => items.push({ ic: '!', cls: 'warn', key: true, h: (i ? '' : 'Grund laut DB: ') + '<b>' + esc(g.text) + '</b>' + (g.zeit ? ' <small>' + esc(g.zeit) + '</small>' : '') }));
+      for (const x of db.stoerungen) items.push({ ic: '!', cls: 'warn', key: true, h: 'Störungsmeldung: <b>' + esc(x.text) + '</b>' + (x.von || x.bis ? ' <small>' + (x.von ? 'ab ' + esc(x.von) : '') + (x.bis ? ' bis ' + esc(x.bis) : '') + '</small>' : '') });
+      if (db.umleitung) items.push({ ic: '↝', cls: 'warn', key: true, h: '<b>Geänderter Laufweg</b>' + (db.umleitung.neu.length ? ' · neu über ' + esc(db.umleitung.neu.slice(0, 4).join(', ')) : '') + (db.umleitung.weg.length ? ' · entfällt: ' + esc(db.umleitung.weg.slice(0, 4).join(', ')) : '') });
+    }
+    for (const a of s.alerts || []) {
+      items.push({ ic: '!', cls: 'warn', key: true, h: '<b>' + esc(a.head) + '</b>' + (a.text ? '<small class="blk">' + esc(a.text) + '</small>' : '') });
+    }
+    // Hält gerade länger als geplant?
+    const ss = s.stops.length ? stopStatus(s.stops, t) : null;
+    if (ss && ss.at != null) {
+      const p = s.stops[ss.at];
+      if (p.sdep != null && p.dep != null && t > p.sdep + 60e3 && p.dep - p.sdep >= 120e3)
+        items.push({ ic: '⏸', cls: 'up', h: 'Steht in ' + sn(p.name) + ', planmäßig ab ' + fmt(p.sdep) + ' – jetzt voraussichtlich <b>' + fmt(p.dep) + '</b>' });
+    }
+    const ev = s.rt ? GB.delayStory(s.stops, t) : [];
+    const top = (arr, n) => arr.slice().sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, n).sort((a, b) => a.i - b.i);
+    for (const e of top(ev.filter(e => e.past), 4)) items.push(storyItem(e));
+    for (const e of top(ev.filter(e => !e.past), 2)) items.push(storyItem(e));
+    // Andere Züge in der Nähe
+    const pos = s.pos;
+    if (pos && s.rt && state.segs.length) {
+      const vs = GB.vehiclesAt(state.segs, t).map(v => ({ v, pos: GB.vehiclePos(v, t) }));
+      const nb = GB.nearbyDelays(vs, pos.lat, pos.lng, s.tripId, 20000);
+      if (nb.late >= 2 && nb.late / nb.n >= 0.4) items.push({ ic: '◎', h: 'Auch <b>' + nb.late + ' von ' + nb.n + ' Zügen</b> im Umkreis von 20 km sind verspätet (Ø +' + nb.avg + ' Min)' });
+    }
+    // Woher kommen die Zeiten?
+    if (ss && s.rt) {
+      const nx = s.stops[Math.min(ss.idx, s.stops.length - 1)], why = nx && (nx.rarr || nx.rdep);
+      if (why === 'PROPAGATED') items.push({ ic: 'i', h: 'Zeiten sind aus der letzten Meldung hochgerechnet' });
+      else if (why === 'INCONSISTENT_RT') items.push({ ic: 'i', h: 'Echtzeitdaten für diesen Abschnitt sind uneinheitlich' });
+      let lastObs = null;
+      for (const p of s.stops) if ((p.dep ?? p.arr) <= t && (p.rdep === 'OBSERVED' || p.rarr === 'OBSERVED')) lastObs = p;
+      if (lastObs) items.push({ ic: 'i', h: 'Zuletzt erfasst in ' + sn(lastObs.name) + ' um ' + fmt(lastObs.dep ?? lastObs.arr) });
+    }
+    if (db && db.hinweise.length) items.push({ ic: 'i', h: 'Hinweise zum Zug: ' + db.hinweise.map(x => esc(x.text)).join(' · ') });
+    return items;
+  }
+  function lageHtml(s, t) {
+    const items = lageItems(s, t);
+    const db = s.db && s.db.data;
+    if (!items.length) {
+      if (!s.rt || !s.stops.length) return '';
+      items.push({ ic: '✓', cls: 'down', h: minOf(s.pos ? s.pos.delay : 0) >= 3 ? 'Keine Meldungen zur Ursache' : 'Keine besonderen Vorkommnisse gemeldet' });
+    }
+    return '<section class="lage" id="lage"><h4>Lage auf der Strecke</h4><ul>' +
+      items.map(it => '<li class="' + (it.cls || '') + '"><i>' + it.ic + '</i><span>' + it.h + '</span></li>').join('') + '</ul>' +
+      '<p class="src">Aus Echtzeit- und Fahrplandaten berechnet' + (db && db.gefunden ? '. Gründe und Hinweise: ' + esc(db.quelle) + ', Stand ' + fmt(s.db.at) : '') +
+      (s.db && s.db.err ? '. DB-Meldungen gerade nicht abrufbar' : '') + '</p></section>';
+  }
+  function lageSummary(s, t) {
+    const items = lageItems(s, t);
+    let k = items.find(it => it.key), h = k ? k.h : '';
+    if (!k && minOf(s.pos ? s.pos.delay : 0) >= 3) {
+      // größter bisheriger Zuwachs, wenn er wirklich ins Gewicht fällt
+      const big = items.filter(it => it.ev && it.ev.past && it.ev.delta >= 3).sort((a, b) => b.ev.delta - a.ev.delta)[0];
+      const st = items.find(it => it.ic === '⏸');
+      if (st) h = st.h;
+      else if (big) h = 'Verspätung entstanden: ' + big.h;
+    }
+    if (!h) return '';
+    return '<button class="why" id="aWhy"><span>' + h.replace(/<small[\s\S]*?<\/small>/g, '') + '</span><em>Mehr</em></button>';
+  }
+
+  /* ---------- Verspätungsgründe der DB (über den eigenen Worker, nur wenn eingerichtet) ---------- */
+  let dbOn = false;
+  async function loadDb(s) {
+    if (!dbOn || !s || !s.stops.length || s.dbBusy) return;
+    try { await loadRil(); } catch (e) { return; }
+    if (sel !== s) return;
+    const t = GB.now(), ss = stopStatus(s.stops, t);
+    const base = ss.at != null ? ss.at : Math.min(ss.idx, s.stops.length - 1);
+    let p = null;
+    for (const k of [base, base + 1, base - 1, base + 2]) {
+      const c = s.stops[k];
+      if (!c) continue;
+      if (c.ril === undefined) c.ril = rilOf(c.lat, c.lon, c.name);
+      if (c.ril && c.ril[1]) { p = c; break; }
+    }
+    const q = GB.dbQuery(s.name, s.short), tt = p ? (p.sarr ?? p.sdep ?? p.arr ?? p.dep) : null;
+    if (!p || tt == null || (!q.nr && !q.linie && !q.kat)) return;
+    const url = 'api/db/zug?eva=' + p.ril[1] + '&t=' + tt + (q.nr ? '&nr=' + q.nr : '') +
+      (q.kat ? '&kat=' + encodeURIComponent(q.kat) : '') + (q.linie ? '&linie=' + encodeURIComponent(q.linie) : '');
+    s.dbBusy = true;
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      const j = await r.json().catch(() => ({}));
+      if (sel === s) s.db = { at: Date.now(), data: r.ok ? j : (s.db && s.db.data) || null, err: r.ok ? null : (j.error || 'HTTP ' + r.status), stop: p.name };
+    } catch (e) {
+      if (sel === s) s.db = { at: Date.now(), data: (s.db && s.db.data) || null, err: 'nicht erreichbar' };
+    } finally {
+      s.dbBusy = false;
+      if (sel === s && sheetKind === 'train') renderSheet();
+    }
+  }
+  function renderDbInfo() {
+    const el = document.getElementById('dbState');
+    if (el) el.textContent = dbOn ? 'eingerichtet und aktiv.' : 'nicht eingerichtet (kostenloser DB-API-Schlüssel nötig, siehe README).';
+  }
+  function checkDb() {
+    if (location.protocol === 'file:') { renderDbInfo(); return; }
+    fetch('api/status', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { dbOn = !!(j && j.db); if (dbOn && sel) loadDb(sel); })
+      .catch(() => { dbOn = false; })
+      .finally(renderDbInfo);
+  }
+
   function trainHead() {
     const s = sel, cat = GB.CATS[s.cat] || GB.CATS.fern, t = GB.now();
     const pos = s.pos || selPosFallback(t);
@@ -1267,7 +1606,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       const dm = s.rt && last.arr != null && last.sarr != null ? minOf(last.arr - last.sarr) : 0;
       facts.push('Ziel <b>' + fmt(last.sarr ?? last.arr) + '</b>' + (dm >= 1 ? ' <span class="late">+' + dm + '</span>' : ''));
     }
-    if (pos && pos.moving && pos.kmh > 5 && pos.kmh < 400) facts.push('Ø <b>' + Math.round(pos.kmh) + ' km/h</b> auf diesem Abschnitt');
+    const sp = speedInfo(pos, s.cat);
+    if (sp) facts.unshift('<button class="vthumb" id="aVeh" aria-label="Fahrzeug anzeigen">' + trainSvg(GB.vehicleKind(s.cat, s.name), cat.color) + '</button>' +
+      '<span class="spd" data-moving="' + (sp.kmh > 0) + '"><b id="liveV">' + sp.txt + '</b>' +
+      (sp.kmh > 0 ? '<i class="gauge"><i id="liveG" style="width:' + sp.pct.toFixed(1) + '%"></i></i><small>geschätzt</small>' : '') + '</span>');
+    if (pos && pos.moving && pos.avg > 5 && pos.avg < 400) facts.push('Ø <b>' + Math.round(pos.avg) + ' km/h</b> bis ' + esc(GB.shortName(pos.to)));
     if (s.stops.length) {
       const ss = stopStatus(s.stops, t), rest = s.stops.length - ss.idx - (ss.at != null ? 1 : 0);
       if (ss.idx < s.stops.length && rest > 0) facts.push('noch <b>' + rest + '</b> ' + (rest === 1 ? 'Halt' : 'Halte'));
@@ -1284,8 +1627,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       '<button class="x" id="shClose" aria-label="Schließen">×</button></div>' +
       '<div class="stat">' + delay + '<span>' + esc(status) + (s.trip && !s.rt ? ' · nur Fahrplan' : '') + '</span></div>' +
       (facts.length ? '<div class="facts">' + facts.map(f => '<span>' + f + '</span>').join('') + '</div>' : '') +
+      (s.stops.length ? lageSummary(s, t) : '') +
       '<div class="acts">' +
-      '<button class="act" id="aFollow" aria-pressed="' + s.follow + '">' + (s.follow ? 'Folge Zug' : 'Folgen') + '</button>' +
+      '<button class="act" id="aFollow" aria-pressed="' + s.follow + '">' + 'Folgen' + '</button>' +
       '<button class="act" id="aFav" aria-pressed="' + fav + '">' + (fav ? '★ Gemerkt' : '☆ Merken') + '</button>' +
       '<button class="act" id="aShare">Teilen</button>' +
       (bx ? '<a class="act ext" href="' + esc(bx) + '" target="_blank" rel="noopener">bahn.expert</a>' : '') +
@@ -1300,7 +1644,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const cx = s.stops.filter(p => p.cancelled).length;
     let h = s.cancelled || (cx && cx === s.stops.length) ? '<div class="alert">Dieser Zug fällt aus.</div>'
       : cx ? '<div class="alert">' + cx + (cx === 1 ? ' Halt entfällt' : ' Halte entfallen') + ' – siehe unten.</div>' : '';
-    h += '<ol class="stops" style="--c:' + col + '">';
+    if (s.db && s.db.data && s.db.data.ausfall && !s.cancelled) h += '<div class="alert">Laut DB fällt der Zug in ' + esc(GB.shortName(s.db.stop || '')) + ' aus.</div>';
+    h += lageHtml(s, t) + vehicleHtml(s);
+    h += '<h4 class="sec">Halte</h4><ol class="stops" style="--c:' + col + '">';
     s.stops.forEach((p, i) => {
       if (st.between && i === st.idx) h += '<li class="here">Zug ist hier</li>';
       const past = (p.dep ?? p.arr) <= t && !(st.at === i);
@@ -1440,6 +1786,12 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       return;
     }
     if (b.id === 'aShare' && sel) return share('zug=' + encodeURIComponent(sel.name), sel.name + ' live');
+    if ((b.id === 'aWhy' || b.id === 'aVeh') && sel) {
+      sheet.classList.remove('mini');
+      const el = document.getElementById(b.id === 'aWhy' ? 'lage' : 'vehCard');
+      if (el) sBody.scrollTo({ top: Math.max(0, el.offsetTop - 8), behavior: 'smooth' });
+      return;
+    }
     if (b.id === 'aZoom' && station) { flyTo([station.lat, station.lon], Math.max(map.getZoom(), 13), 1); return; }
     if (b.dataset.stop != null && sel) {
       const p = sel.stops[+b.dataset.stop];
@@ -1630,7 +1982,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     bn.querySelector('button').addEventListener('click', () => { bn.hidden = true; });
   }
   applyBase(); applyOrm(); resize(); renderLayers();
-  refresh(); loadStations(true);
+  refresh(); loadStations(true); checkDb();
   requestAnimationFrame(frame);
 
   // Links wie #zug=ICE%20597 oder die App-Verknüpfung #suche – beim Start und bei laufender App

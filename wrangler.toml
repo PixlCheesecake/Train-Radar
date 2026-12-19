@@ -1,5 +1,9 @@
 name = "train-radar"
+main = "worker.js"
 compatibility_date = "2026-12-18"
 
 [assets]
 directory = "."
+binding = "ASSETS"
+# Der Worker läuft nur für /api/… – alle anderen Dateien liefert Cloudflare direkt aus
+run_worker_first = ["/api/*"]

@@ -11,7 +11,12 @@ Positionen werden aus Fahrplan und Echtzeit-Verspätung berechnet (keine GPS-Dat
 - Live-Karte mit Fahrtrichtung, Filter nach Zugart und „nur verspätete Züge“ (ab +5 / +15)
 - Suche nach Zugnummer („ICE 597“, „4172“), Linie („RE30“), Bahnhof, RIL100-Kürzel („FF“) oder EVA-Nummer
 - RIL100-Kürzel in Bahnhofstafel und Zuglauf
-- Zuglauf mit Gleisen, Gleiswechseln, Ausfällen, Ankunft am Ziel und Tempo im Abschnitt
+- Zuglauf mit Gleisen, Gleiswechseln, Ausfällen und Ankunft am Ziel
+- Live-Tempo (geschätzt): anfahren – fahren – bremsen zwischen zwei Halten, im Zugfenster und an der Karte
+- „Lage auf der Strecke“: wo Verspätung entstanden ist oder aufgeholt wird, längere Halte, verspätete Züge
+  in der Nähe, Meldungen der Verkehrsunternehmen – mit DB-Schlüssel zusätzlich die Verspätungsgründe der DB
+  („Verspätung eines vorausfahrenden Zuges“, „Technische Störung am Zug“ …), Störungen, Umleitungen und Zughinweise
+- Fahrzeug: Symbolbild je Zugart (ICE, IC, Regio, S-Bahn, Tram), Zugnummer, Betreiber, Link zur Wagenreihung
 - „Folgen“: Karte bleibt am Zug, Bildschirm bleibt an (abschaltbar)
 - Bahnhöfe auf der Karte ab Zoom 12, Abfahrts- und Ankunftstafel mit Filter
 - Nächster Bahnhof zum eigenen Standort
@@ -23,8 +28,9 @@ Positionen werden aus Fahrplan und Echtzeit-Verspätung berechnet (keine GPS-Dat
 ## Aufbau
 
 ```
-wrangler.toml          Cloudflare-Konfiguration (Dateien aus dem Hauptordner)
+wrangler.toml          Cloudflare-Konfiguration (Dateien aus dem Hauptordner + Worker für /api/)
 .assetsignore          Dateien, die nicht veröffentlicht werden
+worker.js              kleiner Worker: holt Verspätungsgründe bei der DB (nur mit Schlüssel)
 index.html             die App
 sw.js                  Service Worker (Offline-Start, Update-Hinweis)
 manifest.webmanifest   App-Angaben
@@ -33,8 +39,9 @@ _headers               Sicherheits-Header für Cloudflare
 *.png, favicon.svg     App-Symbole
 ```
 
-Es gibt keinen Worker-Code und keine Datenbank. Statische Dateien sind bei Cloudflare
-kostenlos und ohne Abruf-Limit.
+Statische Dateien sind bei Cloudflare kostenlos und ohne Abruf-Limit. Der Worker läuft nur für
+Adressen unter `/api/` (Gratis-Tarif: 100.000 Aufrufe pro Tag) und speichert DB-Antworten kurz zwischen.
+Ohne DB-Schlüssel antwortet er nur „nicht eingerichtet“, die App funktioniert dann wie bisher.
 
 ## Online stellen
 
@@ -43,6 +50,32 @@ kostenlos und ohne Abruf-Limit.
    Deploy-Befehl `npx wrangler deploy`. Jede Änderung auf GitHub löst einen neuen Build aus.
 3. In `index.html` bei `const KONTAKT = '';` eine E-Mail-Adresse oder Webseite eintragen.
    Transitous verlangt bei Browser-Apps eine Kontaktangabe auf der Seite.
+
+## Verspätungsgründe der DB (optional, kostenlos)
+
+Die Gründe kommen aus der offiziellen **Timetables-API** der Deutschen Bahn (CC BY 4.0).
+Der Schlüssel liegt als Geheimnis in Cloudflare und ist im Browser nie sichtbar.
+
+1. Auf https://developers.deutschebahn.com ein kostenloses Konto anlegen.
+2. Unter **Anwendungen** eine neue Anwendung erstellen (Name z. B. „Train-Radar“).
+   **Client ID** und **API Key** notieren.
+3. Im API-Katalog **Timetables** öffnen, **Abonnieren** und die Anwendung auswählen
+   (kostenloser Plan, 60 Abfragen pro Minute).
+4. In Cloudflare: **Workers & Pages → train-radar → Einstellungen → Variablen und Geheimnisse →
+   Hinzufügen**, Typ **Secret**:
+   - `DB_CLIENT_ID` = Client ID
+   - `DB_API_KEY` = API Key
+   Speichern und bereitstellen.
+5. App neu laden. Unter Ebenen → „Über die Daten“ steht dann „eingerichtet und aktiv“.
+
+Pro geöffnetem Zug fragt der Worker den nächsten Halt ab: den Fahrplan der Stunde (wird 30 Minuten
+gemerkt) und die Änderungen (höchstens einmal pro Minute und Bahnhof).
+
+## Was nicht geht: Baureihe des Zuges
+
+Welche Baureihe (z. B. ICE 4 / BR 412) gerade fährt, steht in keiner offenen oder offiziellen
+Schnittstelle. Die App zeigt deshalb ein gezeichnetes Symbolbild je Zugart und verlinkt die
+Wagenreihung bei bahn.expert.
 
 ## Kartenhintergrund und CARTO-Schlüssel (optional)
 
@@ -68,7 +101,7 @@ Die App startet dann ohne Browserleiste, hat ein eigenes Symbol und öffnet sich
 
 Änderung auf GitHub speichern → Cloudflare baut automatisch neu.
 Damit installierte Apps „Neue Version verfügbar“ anzeigen, in `sw.js` die `VERSION`
-hochzählen (z. B. `1.1.0` → `1.1.1`).
+hochzählen (z. B. `1.3.0` → `1.3.1`).
 
 ## Datenquellen und Lizenzen
 
@@ -79,6 +112,8 @@ hochzählen (z. B. `1.1.0` → `1.1.1`).
 - RIL100-Kürzel (`ril100.json`): Stationsdaten der DB Station&Service AG, CC BY 4.0,
   aufbereitet von [Travel::Status::DE::IRIS](https://github.com/derf/Travel-Status-DE-IRIS)
 - Kartenbibliothek: [Leaflet](https://leafletjs.com/) (BSD-2-Clause), geladen von cdnjs
+- Verspätungsgründe, Störungs- und Zughinweise (optional): Deutsche Bahn, Timetables API, CC BY 4.0.
+  Texte der Meldungscodes nach [Travel::Status::DE::IRIS](https://github.com/derf/Travel-Status-DE-IRIS)
 - Details und Wagenreihung: Links zu [bahn.expert](https://bahn.expert/) (unabhängiges Projekt)
 
 Gleisblick ist kein Angebot der Deutschen Bahn.
