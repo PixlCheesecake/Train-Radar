@@ -102,7 +102,7 @@ Die App startet dann ohne Browserleiste, hat ein eigenes Symbol und öffnet sich
 
 Änderung auf GitHub speichern → Cloudflare baut automatisch neu.
 Damit installierte Apps „Neue Version verfügbar“ anzeigen, in `sw.js` die `VERSION`
-hochzählen (z. B. `1.4.0` → `1.4.1`).
+hochzählen (z. B. `1.5.0` → `1.5.1`).
 
 ## Datenquellen und Lizenzen
 
@@ -114,6 +114,7 @@ hochzählen (z. B. `1.4.0` → `1.4.1`).
   aufbereitet von [Travel::Status::DE::IRIS](https://github.com/derf/Travel-Status-DE-IRIS)
 - Kartenbibliothek: [Leaflet](https://leafletjs.com/) (BSD-2-Clause), geladen von cdnjs
 - Verspätungsgründe, Störungs- und Zughinweise (optional): Deutsche Bahn, OpenBoards API, CC BY 4.0.
+- Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die Overpass API (overpass-api.de). Es wird nur die angetippte Koordinate gesendet.
 - Details und Wagenreihung: Links zu [bahn.expert](https://bahn.expert/) (unabhängiges Projekt)
 
 Gleisblick ist kein Angebot der Deutschen Bahn.

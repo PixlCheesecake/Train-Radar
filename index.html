@@ -143,6 +143,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="seg" id="delaySeg"><button data-v="0">Alle</button><button data-v="5">ab +5</button><button data-v="15">ab +15</button></div>
   <h3>Gleiskarte (OpenRailwayMap)</h3>
   <div class="chips" id="ormChips"></div>
+  <p class="hint">Tipp: Ab Zoom 14 ein Signal oder Gleis antippen, dann erscheinen die Daten aus OpenStreetMap.</p>
   <label class="range" id="ormRange">Deckkraft <input type="range" id="ormOpacity" min="0.3" max="1" step="0.05"></label>
   <h3>Grundkarte</h3>
   <div class="seg" id="baseSeg"><button data-v="auto">Auto</button><button data-v="hell">Hell</button><button data-v="dunkel">Dunkel</button><button data-v="osm">OSM</button></div>
@@ -159,6 +160,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     <p>Zugdaten: <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> (MOTIS), ehrenamtlich betrieben, nur nicht-kommerziell. <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a></p>
     <p>Gleiskarte: <a href="https://www.openrailwaymap.org/" target="_blank" rel="noopener">OpenRailwayMap</a> (CC-BY-SA 2.0). Karte: © OpenStreetMap-Mitwirkende (mit CARTO-Schlüssel zusätzlich © CARTO).</p>
     <p>RIL100-Kürzel: Stationsdaten der DB Station&amp;Service AG (CC BY 4.0), aufbereitet von <a href="https://github.com/derf/Travel-Status-DE-IRIS" target="_blank" rel="noopener">Travel::Status::DE::IRIS</a>.</p>
+    <p>Signal- und Streckendaten beim Antippen der Gleiskarte: © OpenStreetMap-Mitwirkende (ODbL), abgefragt über die <a href="https://overpass-api.de/" target="_blank" rel="noopener">Overpass API</a>. Dabei wird nur die angetippte Koordinate dorthin gesendet.</p>
     <p><b>Tempo ist geschätzt.</b> Gleisblick rechnet zwischen zwei Halten mit typischem Anfahren und Bremsen je Zugart und mit der Fahrzeit laut Echtzeit. Langsamfahrstellen oder Halte am Signal sind darin nicht enthalten.</p>
     <p>Verspätungsgründe, Störungs- und Zughinweise: Deutsche Bahn, OpenBoards API (CC BY 4.0), über den eigenen Cloudflare-Worker – <span id="dbState">wird geprüft …</span> „Lage auf der Strecke“ ohne DB-Schlüssel: aus Echtzeit und Fahrplan berechnet.</p>
     <p>Zugbilder sind gezeichnete Symbolbilder je Zugart. Welche Baureihe tatsächlich fährt, steht in keinen offenen Daten.</p>
@@ -230,6 +232,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .bar{height:8px;border-radius:4px;background:var(--bg2);overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;background:#16a34a}
 .sh-body .row{padding:9px 0}
+.sigcard{padding:10px 0;border-bottom:1px solid var(--line)}.sigcard>b{font-size:15px}.sigcard small{display:block;margin-top:6px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:8px 0 0;font-size:13px}.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere}
+.mut{color:var(--mut)}
 .facts .vthumb{border:0;background:none;padding:0;width:64px;height:16px;display:inline-block;vertical-align:middle;margin-right:2px}
 .facts>span:first-child{display:inline-flex;align-items:center;gap:6px}
 .facts .vthumb svg{width:64px;height:16px;display:block}
@@ -1307,9 +1312,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   const sheet = $('#sheet'), sHead = $('#sheetHead'), sBody = $('#sheetBody');
   let sheetKind = null, scrolledFor = null;
 
-  function openSheet(kind) { sheetKind = kind; sheet.hidden = false; sheet.classList.remove('mini'); }
+  function openSheet(kind) { sheetKind = kind; sheet.hidden = false; sheet.classList.remove('mini'); if (kind !== 'signal' && sigMark) clearSigMark(); }
   function closeSheet() {
     sheet.hidden = true; sheetKind = null; sel = null; station = null; backTo = null; dirty = true;
+    sig = null; sigSeq++; clearSigMark();
     setHash(''); syncWake();
   }
 
@@ -1726,6 +1732,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (sheetKind === 'train' && sel) { sHead.innerHTML = trainHead(); sBody.innerHTML = trainBody(); }
     else if (sheetKind === 'list') { sHead.innerHTML = listHead(); sBody.innerHTML = listBody(); }
     else if (sheetKind === 'station' && station) { sHead.innerHTML = stationHead(); sBody.innerHTML = stationBody(); }
+    else if (sheetKind === 'signal' && sig) { sHead.innerHTML = sigHead(); sBody.innerHTML = sigBody(); }
     sBody.scrollTop = top;
     if (sheetKind === 'train' && sel && sel.stops.length && scrolledFor !== sel.tripId) {
       scrolledFor = sel.tripId;
@@ -1744,6 +1751,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (b.id === 'shClose') return closeSheet();
     if (b.id === 'shBack' && backTo) {
       const bt = backTo; backTo = null;
+      sig = null; clearSigMark();
       if (bt.kind === 'station') { sel = null; openStation(bt.station, false); }
       else if (bt.kind === 'list') openList();
       else { station = null; sel = bt.sel; openSheet('train'); scrolledFor = null; renderSheet(); dirty = true; }
@@ -1924,6 +1932,150 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     clearTimeout(nearT); nearT = setTimeout(() => { el.hidden = true; }, 20000);
   }
 
+  /* ---------- Signal oder Gleis antippen (Daten aus OpenStreetMap über Overpass) ---------- */
+  const OVERPASS = 'https://overpass-api.de/api/interpreter';
+  const SIG_KIND = {
+    main: 'Hauptsignal', distant: 'Vorsignal', combined: 'Haupt- und Vorsignal', shunting: 'Rangiersignal', minor: 'Sperr- oder Nebensignal',
+    speed_limit: 'Geschwindigkeitsanzeiger', speed_limit_distant: 'Geschwindigkeitsvoranzeiger', crossing: 'Bahnübergangssignal',
+    crossing_distant: 'Vorsignal zum Bahnübergang', stop: 'Haltetafel', whistle: 'Pfeiftafel', ring: 'Läutetafel', electricity: 'Signal zur Fahrleitung',
+    train_protection: 'Signal zur Zugbeeinflussung', departure: 'Abfahrsignal', route: 'Fahrwegsanzeiger'
+  };
+  const SIG_SYS = { hp: 'Hp-Signal', hl: 'Hl-Signal', hv: 'Hv-Signal', ks: 'Ks-Signal', sv: 'Sv-Signal', vr: 'Vr-Signal', lf6: 'Lf 6', lf7: 'Lf 7' };
+  const SIG_FORM = { light: 'Lichtsignal', semaphore: 'Formsignal', sign: 'Tafel' };
+  const SIG_POS = { left: 'links vom Gleis', right: 'rechts vom Gleis', bridge: 'an einer Signalbrücke', overhead: 'über dem Gleis' };
+  const SIG_USAGE = { main: 'Hauptstrecke', branch: 'Nebenstrecke', industrial: 'Industriegleis', military: 'Militärgleis', tourism: 'Museums- oder Touristikbahn', test: 'Teststrecke' };
+  const SIG_SERVICE = { siding: 'Abstellgleis', yard: 'Bahnhofs- oder Rangiergleis', spur: 'Anschlussgleis', crossover: 'Gleisverbindung' };
+  let sig = null, sigMark = null, sigSeq = 0, sigAbort = null;
+  const sigCache = new Map();
+
+  const fmtSpeed = v => /^\d+$/.test(v) ? v + ' km/h' : v === 'signals' ? 'signalisiert' : v === 'none' ? 'ohne Begrenzung' : v;
+  function fmtVolt(v, f) {
+    const n = parseInt(v, 10); if (!n) return '';
+    return (n >= 1000 ? String(n / 1000).replace('.', ',') + ' kV' : n + ' V') + (f ? ' ' + String(f).replace('.', ',') + ' Hz' : '');
+  }
+  function sigKinds(t) {
+    const out = [];
+    for (const k of Object.keys(SIG_KIND)) {
+      const v = t['railway:signal:' + k]; if (!v) continue;
+      const first = String(v).split(';')[0].replace(/^DE-ESO:/, '').replace(/^db:/, '');
+      out.push({ key: k, label: SIG_KIND[k], sys: SIG_SYS[first] || (v === 'yes' ? '' : first), form: SIG_FORM[t['railway:signal:' + k + ':form']] || '' });
+    }
+    return out;
+  }
+  function sigRows(t) {
+    const rows = [], kinds = sigKinds(t);
+    const ref = t.ref || t['railway:ref'];
+    if (ref) rows.push(['Kennung', ref]);
+    const sys = kinds.map(k => k.sys && (kinds.length > 1 ? k.label + ': ' : '') + k.sys).filter(Boolean);
+    if (sys.length) rows.push(['Bauart', sys.join(', ')]);
+    const form = [...new Set(kinds.map(k => k.form).filter(Boolean))];
+    if (form.length) rows.push(['Ausführung', form.join(', ')]);
+    const sp = t['railway:signal:speed_limit:speed'] || t['railway:signal:speed_limit_distant:speed'];
+    if (sp) rows.push(['Angezeigtes Tempo', sp.split(';').map(fmtSpeed).join(' / ')]);
+    const pos = SIG_POS[t['railway:signal:position']]; if (pos) rows.push(['Standort', pos]);
+    if (t.name) rows.push(['Name', t.name]);
+    return rows;
+  }
+  function wayRows(t) {
+    const rows = [];
+    if (t.name) rows.push(['Name', t.name]);
+    if (t.ref) rows.push(['Streckennummer', t.ref]);
+    if (t['railway:track_ref']) rows.push(['Gleis', t['railway:track_ref']]);
+    const ms = t.maxspeed, f = t['maxspeed:forward'], b = t['maxspeed:backward'];
+    if (f || b) rows.push(['Höchstgeschwindigkeit', (f ? 'vorwärts ' + fmtSpeed(f) : '') + (f && b ? ' · ' : '') + (b ? 'rückwärts ' + fmtSpeed(b) : '')]);
+    else if (ms) rows.push(['Höchstgeschwindigkeit', fmtSpeed(ms)]);
+    const el = { contact_line: 'Oberleitung', rail: 'Stromschiene', yes: 'elektrifiziert', no: 'nicht elektrifiziert' }[t.electrified];
+    if (el) rows.push(['Strom', el + (t.electrified === 'contact_line' || t.electrified === 'rail' ? (fmtVolt(t.voltage, t.frequency) ? ', ' + fmtVolt(t.voltage, t.frequency) : '') : '')]);
+    const sich = [t['railway:pzb'] === 'yes' && 'PZB', t['railway:lzb'] === 'yes' && 'LZB', t['railway:etcs'] && t['railway:etcs'] !== 'no' && 'ETCS'].filter(Boolean);
+    if (sich.length) rows.push(['Zugsicherung', sich.join(', ')]);
+    if (t.gauge) rows.push(['Spurweite', t.gauge === '1435' ? 'Normalspur (1435 mm)' : /^\d+$/.test(t.gauge) ? t.gauge + ' mm' : t.gauge]);
+    if (t.tracks) rows.push(['Gleise', t.tracks]);
+    const use = SIG_USAGE[t.usage] || SIG_SERVICE[t.service]; if (use) rows.push(['Art', use]);
+    if (t.tunnel === 'yes') rows.push(['Bauwerk', 'Tunnel']); else if (t.bridge === 'yes') rows.push(['Bauwerk', 'Brücke']);
+    if (t.operator) rows.push(['Betreiber', t.operator]);
+    return rows;
+  }
+  const mDist = (p, lat, lon) => Math.hypot((lon - p.lng) * 111320 * Math.cos(p.lat * Math.PI / 180), (lat - p.lat) * 110540);
+  function segDist(p, g) {
+    const k = 111320 * Math.cos(p.lat * Math.PI / 180), X = q => (q.lon - p.lng) * k, Y = q => (q.lat - p.lat) * 110540;
+    if (g.length === 1) return Math.hypot(X(g[0]), Y(g[0]));
+    let best = Infinity;
+    for (let i = 1; i < g.length; i++) {
+      const ax = X(g[i - 1]), ay = Y(g[i - 1]), dx = X(g[i]) - ax, dy = Y(g[i]) - ay, l = dx * dx + dy * dy;
+      const t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0;
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+    return best;
+  }
+  async function fetchRailObjects(p, R, seq) {
+    const key = p.lat.toFixed(5) + ',' + p.lng.toFixed(5) + ',' + R;
+    if (sigCache.has(key)) return sigCache.get(key);
+    const q = '[out:json][timeout:12];(node(around:' + R + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ')["railway"="signal"];' +
+      'way(around:' + R + ',' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ')["railway"~"^(rail|light_rail|narrow_gauge|tram|subway|funicular|monorail)$"];);out body geom 40;';
+    if (sigAbort) sigAbort.abort();
+    const ac = sigAbort = new AbortController(), to = setTimeout(() => ac.abort(), 14000);
+    try {
+      const r = await fetch(OVERPASS + '?data=' + encodeURIComponent(q), { signal: ac.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(), els = Array.isArray(j.elements) ? j.elements : [];
+      const nodes = els.filter(e => e.type === 'node' && e.tags).map(e => ({ id: e.id, tags: e.tags, d: mDist(p, e.lat, e.lon) })).sort((a, b) => a.d - b.d).slice(0, 6);
+      const ways = els.filter(e => e.type === 'way' && e.tags && e.geometry && e.geometry.length).map(e => ({ id: e.id, tags: e.tags, d: segDist(p, e.geometry) })).sort((a, b) => a.d - b.d);
+      const res = { nodes, way: ways[0] || null };
+      if (sigCache.size > 40) sigCache.delete(sigCache.keys().next().value);
+      sigCache.set(key, res);
+      return res;
+    } finally { clearTimeout(to); }
+  }
+  function clearSigMark() { if (sigMark) { sigMark.remove(); sigMark = null; } }
+  async function tapRail(p) {
+    const seq = ++sigSeq;
+    const mpp = 156543.03392 * Math.cos(p.lat * Math.PI / 180) / Math.pow(2, map.getZoom());
+    const R = Math.max(10, Math.min(60, Math.round(mpp * 24)));
+    clearSigMark();
+    sigMark = L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 2.5, fillColor: '#f59e0b', fillOpacity: 0.95, interactive: false }).addTo(map);
+    try {
+      const res = await fetchRailObjects(p, R, seq);
+      if (seq !== sigSeq) return;
+      if (!res.nodes.length && !res.way) { clearSigMark(); return; }
+      if (sheetKind === 'train' && sel) backTo = { kind: 'train', sel };
+      else if (sheetKind === 'station' && station) backTo = { kind: 'station', station };
+      else if (sheetKind === 'list') backTo = { kind: 'list' };
+      else backTo = null;
+      sig = res; openSheet('signal'); renderSheet(); sBody.scrollTop = 0;
+    } catch (e) {
+      if (seq !== sigSeq) return;
+      clearSigMark();
+      if (!(e && e.name === 'AbortError' && sigAbort && sigAbort.signal.aborted && seq !== sigSeq)) toast('Signaldaten gerade nicht erreichbar');
+    }
+  }
+  const sigDl = rows => '<dl class="kv">' + rows.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>';
+  function sigHead() {
+    const first = sig.nodes[0], kinds = first ? sigKinds(first.tags) : [], ref = first && (first.tags.ref || first.tags['railway:ref']);
+    const title = first ? (kinds[0] ? kinds[0].label : 'Signal') + (ref ? ' ' + ref : '') : 'Gleis';
+    let back = '';
+    if (backTo && backTo.kind === 'train') back = '<button class="back" id="shBack">← ' + esc(backTo.sel.name) + '</button>';
+    else if (backTo && backTo.kind === 'station') back = '<button class="back" id="shBack">← ' + esc(GB.shortName(backTo.station.name)) + '</button>';
+    else if (backTo && backTo.kind === 'list') back = '<button class="back" id="shBack">← Zugliste</button>';
+    return back + '<div class="ttl-row"><span class="badge st">' + (first ? 'Signal' : 'Gleis') + '</span><div class="ttl"><b>' + esc(title) + '</b>' +
+      '<small>Feste Ausstattung laut OpenStreetMap</small></div><button class="x" id="shClose" aria-label="Schließen">×</button></div>';
+  }
+  function sigBody() {
+    let h = '';
+    sig.nodes.forEach(n => {
+      const kinds = sigKinds(n.tags), rows = sigRows(n.tags);
+      h += '<div class="sigcard"><b>' + esc(kinds.length ? kinds.map(k => k.label).join(' + ') : 'Signal (Bauart nicht eingetragen)') + '</b>' +
+        (rows.length ? sigDl(rows) : '') +
+        '<small class="mut">ca. ' + Math.round(n.d) + ' m vom Tippunkt · <a href="https://www.openstreetmap.org/node/' + n.id + '" target="_blank" rel="noopener">in OpenStreetMap</a></small></div>';
+    });
+    if (sig.way) {
+      const rows = wayRows(sig.way.tags);
+      h += '<h4 class="sec" style="margin-top:14px">Strecke</h4><div class="sigcard">' +
+        (rows.length ? sigDl(rows) : '<span class="mut">Keine Angaben eingetragen.</span>') +
+        '<small class="mut"><a href="https://www.openstreetmap.org/way/' + sig.way.id + '" target="_blank" rel="noopener">in OpenStreetMap</a></small></div>';
+    }
+    return h + '<p class="hint">Hier steht nur die feste Ausstattung. Die aktuelle Anzeige (Halt oder Fahrt) ist nicht öffentlich. Fehlende Angaben kann jeder in OpenStreetMap ergänzen.</p>';
+  }
+
   /* ---------- Karten-Ereignisse ---------- */
   map.on('click', e => {
     if (!layers.hidden) { closeLayers(); return; }
@@ -1942,7 +2094,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     }
     let bs = null, bsd = 18 * 18;
     for (const h of stationHits) { const dx = h.x - p.x, dy = h.y - p.y, d = dx * dx + dy * dy; if (d < bsd) { bsd = d; bs = h; } }
-    if (bs) openStation({ name: bs.st.name, stopId: bs.st.stopId, lat: bs.st.lat, lon: bs.st.lon }, false);
+    if (bs) { openStation({ name: bs.st.name, stopId: bs.st.stopId, lat: bs.st.lat, lon: bs.st.lon }, false); return; }
+    if (settings.orm !== 'aus' && map.getZoom() >= 14 && e.latlng) tapRail(e.latlng);
   });
   map.on('move zoom', () => { dirty = true; });
   map.on('zoomanim', () => { cv.style.opacity = '0'; });
