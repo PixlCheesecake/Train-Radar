@@ -68,11 +68,17 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 </div>
 
 <style>
-.status{position:fixed;z-index:999;left:10px;top:calc(66px + env(safe-area-inset-top));display:flex;align-items:center;gap:7px;max-width:calc(100vw - 20px);border:0;background:var(--bg);color:var(--ink);border-radius:999px;box-shadow:var(--shadow);padding:6px 12px 6px 10px;font-size:13px}
+.statusbar{position:fixed;z-index:999;left:10px;top:calc(66px + env(safe-area-inset-top));display:flex;align-items:center;gap:6px;max-width:calc(100vw - 20px)}
+.status{display:flex;align-items:center;gap:7px;min-width:0;border:0;background:var(--bg);color:var(--ink);border-radius:999px;box-shadow:var(--shadow);padding:6px 12px 6px 10px;font-size:13px}
 .status .dot{width:9px;height:9px;border-radius:50%;background:#16a34a;flex:none}
 .status.loading .dot{background:var(--acc);animation:pulse 1s infinite alternate}
+.status.stale .dot{background:#eab308}
 .status.error .dot{background:#dc2626}
 .status span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbtn{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:var(--bg);color:var(--ink);box-shadow:var(--shadow);display:grid;place-items:center;padding:0}
+.rbtn:active{transform:scale(.92)}
+.rbtn.busy svg{animation:rot .8s linear infinite;color:var(--acc)}
+.rbtn.done{background:#16a34a;color:#fff}
 @keyframes pulse{to{opacity:.25}}
 .banner{position:fixed;z-index:999;left:10px;right:10px;max-width:430px;top:calc(104px + env(safe-area-inset-top));background:#fff7ed;color:#7c2d12;border-radius:12px;box-shadow:var(--shadow);padding:10px 40px 10px 12px;font-size:13px}
 .banner button{position:absolute;right:4px;top:4px;border:0;background:none;width:32px;height:32px;font-size:20px;color:inherit}
@@ -86,7 +92,12 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .toast{position:fixed;z-index:1100;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100vw - 32px);box-shadow:var(--shadow)}
 .fatal{position:fixed;z-index:2000;inset:0;display:grid;place-items:center;background:var(--bg);padding:24px;text-align:center}
 </style>
-<button id="status" class="status loading" type="button" aria-live="polite"><i class="dot"></i><span id="statusText">Lade Züge …</span></button>
+<div class="statusbar">
+  <button id="status" class="status loading" type="button" aria-live="polite"><i class="dot"></i><span id="statusText">Lade Züge …</span></button>
+  <button id="btnRefresh" class="rbtn" type="button" aria-label="Zugdaten jetzt aktualisieren" title="Jetzt aktualisieren">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+  </button>
+</div>
 <button id="twChip" class="twchip" type="button" hidden aria-label="Dein eingecheckter Zug"></button>
 <button id="wkChip" class="wkchip" type="button" hidden aria-label="Ausstiegs-Erinnerung"></button>
 <div id="wkAlert" class="wkalert" hidden role="alertdialog" aria-live="assertive"></div>
@@ -157,6 +168,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="seg" id="baseSeg"><button data-v="auto">Auto</button><button data-v="hell">Hell</button><button data-v="dunkel">Dunkel</button><button data-v="osm">OSM</button></div>
   <h3>Anzeige</h3>
   <div class="chips" id="optChips"></div>
+  <h3>Live-Daten automatisch neu laden</h3>
+  <div class="seg" id="autoSeg"><button data-v="30">alle 30 s</button><button data-v="60">jede Minute</button><button data-v="120">alle 2 Min</button></div>
+  <p class="hint">Sofort neu laden: Pfeil-Knopf neben der Zugzahl oben links. Kürzere Abstände sind aktueller, brauchen aber etwas mehr mobile Daten.</p>
   <h3>Träwelling</h3>
   <div id="twBox"></div>
   <div id="wkSection">
@@ -174,6 +188,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <details class="about">
     <summary>Über die Daten</summary>
     <p><b>Positionen sind berechnet, nicht gemessen.</b> Es gibt keine offenen GPS-Daten der Züge. Gleisblick schätzt die Position aus Fahrplan und Echtzeit-Verspätung entlang der Strecke. Bei Umleitungen oder Störungen kann ein Zug daher springen.</p>
+    <p><b>Warum ein Zug auf der Karte manchmal schon vorbei ist:</b> Die Echtzeit kommt von den Verkehrsunternehmen über Transitous und hinkt oft ein bis zwei Minuten hinterher. Zwischen zwei Abrufen rechnet Gleisblick mit der zuletzt gemeldeten Verspätung weiter. Steht ein Zug länger als gemeldet, etwa am Signal, fährt er auf der Karte schon los. Beim nächsten Abruf springt er zurück. Blasse Züge haben gar keine Echtzeit und fahren nur nach Fahrplan.</p>
     <p>Zugdaten: <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> (MOTIS), ehrenamtlich betrieben, nur nicht-kommerziell. <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a></p>
     <p>Gleiskarte: <a href="https://www.openrailwaymap.org/" target="_blank" rel="noopener">OpenRailwayMap</a> (CC-BY-SA 2.0). Karte: © OpenStreetMap-Mitwirkende (mit CARTO-Schlüssel zusätzlich © CARTO).</p>
     <p>RIL100-Kürzel: Stationsdaten der DB Station&amp;Service AG (CC BY 4.0), aufbereitet von <a href="https://github.com/derf/Travel-Status-DE-IRIS" target="_blank" rel="noopener">Travel::Status::DE::IRIS</a>.</p>
@@ -891,7 +906,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     get(k, d) { try { const v = localStorage.getItem('gleisblick.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('gleisblick.' + k, JSON.stringify(v)); } catch (e) { /* privat */ } }
   };
-  const DEF = { cats: { fern: true, regio: true, sbahn: true, stadt: false }, color: 'cat', orm: 'standard', base: 'auto', ormOpacity: 0.8, minDelay: 0, stations: true, wake: true };
+  const DEF = { cats: { fern: true, regio: true, sbahn: true, stadt: false }, color: 'cat', orm: 'standard', base: 'auto', ormOpacity: 0.8, minDelay: 0, stations: true, wake: true, auto: 30 };
   const settings = Object.assign({}, DEF, store.get('settings', {}));
   settings.cats = Object.assign({}, DEF.cats, settings.cats || {});
   const saveSettings = () => store.set('settings', settings);
@@ -944,7 +959,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   }
 
   /* ---------- Zustand ---------- */
-  const state = { segs: [], updated: 0, error: null, loading: false, bounds: null, z: null };
+  const state = { segs: [], updated: 0, tried: 0, error: null, loading: false, bounds: null, z: null };
   const index = { segs: [], at: 0, loading: null };
   let sel = null;       // ausgewählter Zug
   let station = null;   // geöffneter Bahnhof
@@ -994,8 +1009,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     ctx.beginPath(); ctx.arc(q.x, q.y, r + 13, 0, Math.PI * 2);
     ctx.lineWidth = 3; ctx.strokeStyle = '#c72730'; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
   }
-  function drawTrain(q, pos, fill, r, isSel, label) {
+  function drawTrain(q, pos, fill, r, isSel, label, plan) {
     const darkLbl = baseKey() === 'dunkel';
+    // Ohne Echtzeit (nur Fahrplan): blass, damit klar ist, dass die Position unsicher ist
+    ctx.save();
+    if (plan && !isSel) ctx.globalAlpha = 0.45;
     if (isSel) {
       ctx.beginPath(); ctx.arc(q.x, q.y, r + 9, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,90,31,.28)'; ctx.fill();
@@ -1014,6 +1032,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2);
     ctx.fillStyle = fill; ctx.fill();
     ctx.lineWidth = 1.6; ctx.strokeStyle = darkLbl ? '#0b0f16' : '#fff'; ctx.stroke();
+    ctx.restore();
     if (label) {
       ctx.font = (isSel ? '700 13px ' : '600 11px ') + 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
       const w = ctx.measureText(label).width, x = q.x + r + 5, y = q.y + 4;
@@ -1121,7 +1140,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       const s = it.v.seg, cat = GB.CATS[s.cat];
       const fill = settings.color === 'delay' ? delayColor(minOf(it.pos.delay), s.rt) : cat.color;
       if (it.mine) drawMine(it.q, cat.r * scale);
-      drawTrain(it.q, it.pos, fill, cat.r * scale, false, showLabels || it.mine ? labelOf(s.trips[0].name) : null);
+      drawTrain(it.q, it.pos, fill, cat.r * scale, false, showLabels || it.mine ? labelOf(s.trips[0].name) : null, !s.rt);
       hits.push({ x: it.q.x, y: it.q.y, v: it.v });
       count++;
     }
@@ -1254,6 +1273,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
   async function refresh() {
     if (document.hidden) return;
+    state.tried = Date.now();
     const z = Math.round(map.getZoom());
     const b = map.getBounds().pad(0.25);
     const prec = GB.precisionFor(z);
@@ -1266,7 +1286,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const my = ctl;
     state.loading = true; renderStatus();
     try {
-      const r = await fetch(url, { signal: my.signal });
+      const r = await fetch(url, { signal: my.signal, cache: 'no-store' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const data = await r.json();
       if (my !== ctl) return;
@@ -1340,10 +1360,19 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   }
 
   /* ---------- Status ---------- */
+  // „Stand jetzt“ / „Stand vor 40 s“ / „Stand 19:35“
+  function ageText(t) {
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 10) return 'Stand jetzt';
+    if (s < 120) return 'Stand vor ' + Math.floor(s / 10) * 10 + ' s';
+    return 'Stand ' + fmt(t);
+  }
   function renderStatus() {
     const el = $('#status'), tx = $('#statusText');
     el.classList.toggle('loading', state.loading);
     el.classList.toggle('error', !!state.error && !state.loading);
+    // Gelb, wenn die Daten deutlich älter sind als eingestellt (z. B. schlechtes Netz)
+    el.classList.toggle('stale', !state.loading && !state.error && !!state.updated && Date.now() - state.updated > Math.max(90e3, settings.auto * 2500));
     if (!navigator.onLine) { el.classList.add('error'); tx.textContent = 'Offline · keine Live-Daten'; return; }
     if (state.error && !state.loading) { tx.textContent = 'Keine Verbindung zu Transitous · tippen zum Wiederholen'; return; }
     if (!state.updated) { tx.textContent = 'Lade Züge …'; return; }
@@ -1352,7 +1381,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     let hint = '';
     if ((settings.cats.regio || settings.cats.sbahn) && !hasRegio && map.getZoom() < 10) hint = ' · Regionalzüge: näher heranzoomen';
     if (settings.minDelay) hint = ' · nur ab +' + settings.minDelay + hint;
-    tx.textContent = (shown.length ? lastCount + (lastCount === 1 ? ' Zug' : ' Züge') : 'Keine Zuggattung gewählt') + ' · Stand ' + fmt(state.updated) + hint;
+    tx.textContent = (shown.length ? lastCount + (lastCount === 1 ? ' Zug' : ' Züge') : 'Keine Zuggattung gewählt') + ' · ' + ageText(state.updated) + hint;
   }
 
   /* ---------- Suche ---------- */
@@ -1902,7 +1931,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   function listHead() {
     const st = GB.delayStats(visible.map(x => x.pos));
     const pct = st.punctual == null ? '–' : Math.round(st.punctual * 100) + ' %';
-    return '<div class="ttl-row"><span class="badge st">' + LIST_ICON + '</span><div class="ttl"><b>Züge im Kartenausschnitt</b><small>Stand ' + fmt(state.updated) + (settings.minDelay ? ' · nur ab +' + settings.minDelay : '') + '</small></div>' +
+    return '<div class="ttl-row"><span class="badge st">' + LIST_ICON + '</span><div class="ttl"><b>Züge im Kartenausschnitt</b><small>' + ageText(state.updated) + (settings.minDelay ? ' · nur ab +' + settings.minDelay : '') + '</small></div>' +
       '<button class="x" id="shClose" aria-label="Schließen">×</button></div>' +
       '<div class="stats"><div><b>' + st.n + '</b><small>' + (st.n === 1 ? 'Zug' : 'Züge') + '</small></div><div><b>' + pct + '</b><small>pünktlich (bis +5)</small></div>' +
       '<div><b>' + (st.avg == null ? '–' : '+' + st.avg.toFixed(1).replace('.', ',')) + '</b><small>Ø Minuten</small></div></div>' +
@@ -2125,13 +2154,15 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     for (const b of $('#colorSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === settings.color));
     for (const b of $('#baseSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === settings.base));
     for (const b of $('#delaySeg').children) b.setAttribute('aria-pressed', String(+b.dataset.v === settings.minDelay));
+    for (const b of $('#autoSeg').children) b.setAttribute('aria-pressed', String(+b.dataset.v === settings.auto));
     $('#optChips').innerHTML = '<button class="chip" data-opt="stations" aria-pressed="' + !!settings.stations + '">Bahnhöfe auf der Karte</button>' +
       (canWake ? '<button class="chip" data-opt="wake" aria-pressed="' + !!settings.wake + '">Bildschirm beim Folgen an</button>' : '');
     $('#ormOpacity').value = settings.ormOpacity;
     $('#ormRange').hidden = settings.orm === 'aus';
     $('#legend').innerHTML = settings.color === 'delay'
       ? [['#16a34a', 'pünktlich'], ['#eab308', 'bis +5'], ['#f97316', 'bis +15'], ['#dc2626', 'über +15'], ['#8c96a3', 'ohne Echtzeit']].map(([c, l]) => '<span><i style="--c:' + c + '"></i>' + l + '</span>').join('')
-      : Object.keys(GB.CATS).map(k => '<span><i style="--c:' + GB.CATS[k].color + '"></i>' + GB.CATS[k].label + '</span>').join('') + '<span>Pfeil = Fahrtrichtung · Quadrat = Bahnhof</span>';
+      : Object.keys(GB.CATS).map(k => '<span><i style="--c:' + GB.CATS[k].color + '"></i>' + GB.CATS[k].label + '</span>').join('') + '<span>Pfeil = Fahrtrichtung · Quadrat = Bahnhof</span>' +
+        '<span><i style="--c:' + GB.CATS.regio.color + ';opacity:.45"></i>blass = ohne Echtzeit, nur Fahrplan</span>';
   }
   layers.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -2140,6 +2171,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     else if (b.parentElement.id === 'colorSeg') settings.color = b.dataset.v;
     else if (b.parentElement.id === 'baseSeg') { settings.base = b.dataset.v; applyBase(); }
     else if (b.parentElement.id === 'delaySeg') settings.minDelay = +b.dataset.v;
+    else if (b.parentElement.id === 'autoSeg') settings.auto = +b.dataset.v;
     else if (b.dataset.opt) {
       settings[b.dataset.opt] = !settings[b.dataset.opt];
       if (b.dataset.opt === 'stations') { if (settings.stations) loadStations(true); else stn.list = []; }
@@ -3713,16 +3745,70 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   });
   let stT = null;
   $('#status').addEventListener('click', () => { if (state.error || !navigator.onLine || !state.updated) refresh(); else openList(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); loadStations(false); dirty = true; } syncWake(); });
-  window.addEventListener('online', () => { renderStatus(); refresh(); });
+  /* ---------- Aktualisieren: automatisch und per Knopf ---------- */
+  let detailAt = Date.now();   // letzter Neu-Abruf von Zuglauf und Bahnhofstafel
+  function reloadDetails() {
+    detailAt = Date.now();
+    const jobs = [];
+    if (sel && !sel.loading) jobs.push(loadTrip(sel));
+    if (station && !station.loading) jobs.push(loadStation(station));
+    return jobs;
+  }
+  // Zurück in der App (z. B. aus der Hosentasche): sofort alles neu holen
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      refresh(); loadStations(false); dirty = true;
+      if (Date.now() - detailAt > 15000) reloadDetails();
+    }
+    syncWake();
+  });
+  window.addEventListener('online', () => { renderStatus(); refresh(); reloadDetails(); });
   window.addEventListener('offline', renderStatus);
 
+  // Automatisch im eingestellten Abstand (Ebenen → Live-Daten), nur solange die App sichtbar ist.
+  // Ein Abruf durch Verschieben der Karte oder den Knopf zählt mit, dann wird nicht doppelt geladen.
   setInterval(() => {
-    if (document.hidden) return;
-    refresh();
-    if (sel && !sel.loading) loadTrip(sel);
-    if (station && !station.loading) loadStation(station);
-  }, 90000);
+    if (document.hidden || !navigator.onLine) return;
+    const iv = settings.auto * 1000, now = Date.now();
+    if (!state.loading && now - Math.max(state.updated, state.tried) >= iv - 2500) refresh();
+    if (now - detailAt >= iv - 2500) reloadDetails();
+  }, 5000);
+
+  const btnRefresh = $('#btnRefresh');
+  const fmtSec = ms => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  let manualBusy = false, doneT = null;
+  async function manualRefresh() {
+    if (manualBusy) return;
+    if (!navigator.onLine) { toast('Offline – keine Live-Daten'); return; }
+    manualBusy = true;
+    clearTimeout(doneT); btnRefresh.classList.remove('done');
+    btnRefresh.classList.add('busy'); btnRefresh.setAttribute('aria-busy', 'true');
+    const t0 = Date.now();
+    // Verspätung des geöffneten Zuges vorher merken, um eine Änderung zu melden
+    const selBefore = sel && sel.pos && sel.pos.rt ? { s: sel, min: minOf(sel.pos.delay) } : null;
+    await Promise.allSettled([refresh(), ...reloadDetails()]);
+    // Läuft parallel noch ein Abruf (z. B. nach Verschieben der Karte), kurz darauf warten
+    for (let i = 0; i < 40 && state.loading; i++) await new Promise(r => setTimeout(r, 250));
+    const rest = 600 - (Date.now() - t0);
+    if (rest > 0) await new Promise(r => setTimeout(r, rest));   // Drehen kurz sichtbar lassen
+    btnRefresh.classList.remove('busy'); btnRefresh.removeAttribute('aria-busy');
+    manualBusy = false;
+    if (state.error || state.updated < t0) { toast('Transitous antwortet gerade nicht – bitte gleich nochmal versuchen'); renderStatus(); return; }
+    drawNow(); renderStatus(); renderHead();
+    let msg ='Aktualisiert · ' + lastCount + (lastCount === 1 ? ' Zug' : ' Züge') + ' · Stand ' + fmtSec(state.updated);
+    if (selBefore && sel === selBefore.s && sel.pos && sel.pos.rt) {
+      const now = minOf(sel.pos.delay), name = labelOf(sel.name);
+      if (now !== selBefore.min) msg = name + ': jetzt ' + (now <= 0 ? 'pünktlich' : '+' + now) + ' statt ' + (selBefore.min <= 0 ? 'pünktlich' : '+' + selBefore.min) + ' · Stand ' + fmtSec(state.updated);
+    }
+    toast(msg, 3200);
+    btnRefresh.classList.add('done');
+    doneT = setTimeout(() => btnRefresh.classList.remove('done'), 1200);
+  }
+  btnRefresh.addEventListener('click', manualRefresh);
+  // Am Computer: Taste R
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') && !(e.target && e.target.isContentEditable)) manualRefresh();
+  });
   setInterval(() => { renderHead(); renderStatus(); syncWake(); }, 10000);
 
   /* ---------- Start ---------- */
@@ -3761,12 +3847,16 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     tp.innerHTML = '<b>So funktioniert Gleisblick</b><ol>' +
       '<li><b>Zug antippen:</b> Zuglauf, Gleise, Verspätung und „Folgen“.</li>' +
       '<li><b>Suche:</b> Zugnummer wie „ICE 597“ oder „4172“, eine Linie oder einen Bahnhof.</li>' +
-      '<li><b>Zahl der Züge</b> oben links antippen: Liste mit Pünktlichkeit.</li>' +
+      '<li><b>Zahl der Züge</b> oben links antippen: Liste mit Pünktlichkeit. Der <b>Pfeil daneben</b> lädt sofort neu.</li>' +
       '<li><b>Verbindungs-Knopf</b> (neben der Suche): Route von A nach B mit Echtzeit.</li>' +
       '<li><b>Ebenen-Knopf:</b> Gleiskarte, Filter, Träwelling und „App installieren“.</li></ol>' +
       '<button type="button" id="tipsOk">Los geht’s</button>';
     tp.hidden = false;
-    $('#tipsOk').addEventListener('click', () => { tp.hidden = true; store.set('tipsSeen', true); });
+    $('#tipsOk').addEventListener('click', () => { tp.hidden = true; store.set('tipsSeen', true); store.set('tipRefresh', true); });
+  } else if (store.get('tipsSeen', false) && !store.get('tipRefresh', false)) {
+    // Einmaliger Hinweis für alle, die Gleisblick schon vorher genutzt haben
+    setTimeout(() => toast('Neu: Der Pfeil neben der Zugzahl lädt die Züge sofort neu. Wie oft automatisch, stellst du unter Ebenen ein.', 7000), 2500);
+    store.set('tipRefresh', true);
   }
 
   /* ---------- Web-App: Offline-Start, Updates, Installieren ---------- */
