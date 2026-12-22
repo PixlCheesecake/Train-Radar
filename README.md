@@ -12,6 +12,11 @@ Positionen werden aus Fahrplan und Echtzeit-Verspätung berechnet (keine GPS-Dat
 - Aktualisieren-Knopf neben der Zugzahl (am Computer Taste R) lädt Karte, offenen Zug und Bahnhofstafel sofort neu
   und meldet, wenn sich die Verspätung des offenen Zuges geändert hat; automatisch alle 30 s, jede Minute oder
   alle 2 Min (Ebenen → Live-Daten), beim Zurückkehren in die App sofort. Züge ohne Echtzeit erscheinen blass.
+- Position von Hand korrigieren („Korrigieren“ im Zugfenster), wenn Echtzeit oder Fahrplan hinterherhängen:
+  „Fährt gerade an mir vorbei“ (Standort), auf die Strecke tippen, „steht da“ / „fährt ab“ an einem Halt oder
+  ±1 Min. Die Karte rechnet von dort weiter, auch der Wecker. Die Korrektur passt sich neuer Echtzeit an und
+  verschwindet von selbst, wenn die Echtzeit aufholt. Gilt nur auf dem eigenen Gerät; korrigierte Züge haben
+  einen gestrichelten Ring.
 - Suche nach Zugnummer („ICE 597“, „4172“), Linie („RE30“), Bahnhof, RIL100-Kürzel („FF“) oder EVA-Nummer
 - RIL100-Kürzel in Bahnhofstafel und Zuglauf
 - Zuglauf mit Gleisen, Gleiswechseln, Ausfällen und Ankunft am Ziel

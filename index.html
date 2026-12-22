@@ -79,6 +79,23 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .rbtn:active{transform:scale(.92)}
 .rbtn.busy svg{animation:rot .8s linear infinite;color:var(--acc)}
 .rbtn.done{background:#16a34a;color:#fff}
+.corrbar{display:flex;align-items:center;gap:8px;margin-top:10px;padding:7px 10px;border-radius:10px;background:rgba(245,158,11,.16);border-left:3px solid #f59e0b;font-size:13.5px;line-height:1.35}
+.corrbar span{flex:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.corrbar button{flex:none;border:0;background:none;color:inherit;text-decoration:underline;font-weight:650;padding:6px 2px;font-size:13.5px}
+.cbig{display:flex;align-items:center;gap:11px;width:100%;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:11px 12px;margin-top:8px;text-align:left;font-size:15px;font-weight:650}
+.cbig small{display:block;font-weight:400;color:var(--mut);font-size:12.5px;margin-top:2px}
+.cbig .ic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--bg2);font-size:17px}
+.cbig:active{background:var(--bg2)}.cbig[disabled]{opacity:.5}
+.cfine{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cfine .act{justify-content:center}
+.cstop{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.cstop .tm{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
+.cstop .nm{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cstop.now .nm{font-weight:750}
+.cstop .act{min-height:34px;padding:4px 9px;font-size:13px}
+.pickbar{position:fixed;z-index:1002;left:10px;right:10px;top:calc(108px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;background:#f59e0b;color:#111827;border-radius:14px;box-shadow:var(--shadow);padding:9px 10px 9px 13px;font-size:14px;font-weight:650;max-width:520px}
+.pickbar span{flex:1}
+.pickbar button{flex:none;border:0;background:rgba(0,0,0,.14);color:inherit;border-radius:9px;padding:8px 11px;font-weight:700;font-size:14px}
 @keyframes pulse{to{opacity:.25}}
 .banner{position:fixed;z-index:999;left:10px;right:10px;max-width:430px;top:calc(104px + env(safe-area-inset-top));background:#fff7ed;color:#7c2d12;border-radius:12px;box-shadow:var(--shadow);padding:10px 40px 10px 12px;font-size:13px}
 .banner button{position:absolute;right:4px;top:4px;border:0;background:none;width:32px;height:32px;font-size:20px;color:inherit}
@@ -99,6 +116,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   </button>
 </div>
 <button id="twChip" class="twchip" type="button" hidden aria-label="Dein eingecheckter Zug"></button>
+<div id="pickBar" class="pickbar" role="status" hidden><span>Tippe auf die farbige Strecke, wo der Zug gerade wirklich ist.</span><button id="pickX" type="button">Abbrechen</button></div>
 <button id="wkChip" class="wkchip" type="button" hidden aria-label="Ausstiegs-Erinnerung"></button>
 <div id="wkAlert" class="wkalert" hidden role="alertdialog" aria-live="assertive"></div>
 <div id="board" class="board" hidden aria-label="Abfahrtstafel"></div>
@@ -189,6 +207,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     <summary>Über die Daten</summary>
     <p><b>Positionen sind berechnet, nicht gemessen.</b> Es gibt keine offenen GPS-Daten der Züge. Gleisblick schätzt die Position aus Fahrplan und Echtzeit-Verspätung entlang der Strecke. Bei Umleitungen oder Störungen kann ein Zug daher springen.</p>
     <p><b>Warum ein Zug auf der Karte manchmal schon vorbei ist:</b> Die Echtzeit kommt von den Verkehrsunternehmen über Transitous und hinkt oft ein bis zwei Minuten hinterher. Zwischen zwei Abrufen rechnet Gleisblick mit der zuletzt gemeldeten Verspätung weiter. Steht ein Zug länger als gemeldet, etwa am Signal, fährt er auf der Karte schon los. Beim nächsten Abruf springt er zurück. Blasse Züge haben gar keine Echtzeit und fahren nur nach Fahrplan.</p>
+    <p><b>Selbst korrigieren:</b> Steht ein Zug auf der Karte am falschen Ort, öffne ihn und tippe auf „Korrigieren“. Du kannst deinen Standort nehmen („fährt gerade an mir vorbei“), auf die Strecke tippen, einen Halt wählen oder um Minuten verschieben. Gleisblick rechnet dann von dort weiter. Holt die Echtzeit auf, verschwindet die Korrektur von selbst. Sie gilt nur auf deinem Gerät.</p>
     <p>Zugdaten: <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> (MOTIS), ehrenamtlich betrieben, nur nicht-kommerziell. <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Datenquellen</a></p>
     <p>Gleiskarte: <a href="https://www.openrailwaymap.org/" target="_blank" rel="noopener">OpenRailwayMap</a> (CC-BY-SA 2.0). Karte: © OpenStreetMap-Mitwirkende (mit CARTO-Schlüssel zusätzlich © CARTO).</p>
     <p>RIL100-Kürzel: Stationsdaten der DB Station&amp;Service AG (CC BY 4.0), aufbereitet von <a href="https://github.com/derf/Travel-Status-DE-IRIS" target="_blank" rel="noopener">Travel::Status::DE::IRIS</a>.</p>
@@ -678,6 +697,73 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     return null;
   }
 
+  /* ---------- Von Hand korrigierte Positionen ----------
+     Eine Korrektur merkt sich, wo der Zug zu einem Zeitpunkt wirklich war, als Bezug auf die Halte:
+     {k, at:'arr'|'dep'} = an Halt k angekommen/abgefahren, {k, at:'run', f} = Anteil f der Fahrt von Halt k zu k+1.
+     Kommen neue Echtzeitdaten, verschiebt sich die Zeit dieses Bezugs mit – die Korrektur passt sich also an. */
+  function refTime(stops, r) {
+    const s = stops[r.k];
+    if (!s) return null;
+    if (r.at === 'arr') return (s.arr ?? s.dep) + (r.off || 0);
+    if (r.at === 'dep') return s.dep ?? s.arr;
+    const n = stops[r.k + 1];
+    if (!n) return s.arr ?? s.dep;
+    const t0 = s.dep ?? s.arr, t1 = n.arr ?? n.dep;
+    return t0 == null || t1 == null ? null : t0 + (t1 - t0) * r.f;
+  }
+  function refAtTime(stops, tau) {
+    for (let i = 0; i < stops.length; i++) {
+      const s = stops[i], a = s.arr ?? s.dep, d = s.dep ?? s.arr;
+      if (a != null && d != null && a <= tau && tau <= d) return { k: i, at: 'arr', off: tau - a };
+      const n = stops[i + 1];
+      if (!n) break;
+      const na = n.arr ?? n.dep;
+      if (d != null && na != null && d < tau && tau < na) return { k: i, at: 'run', f: (tau - d) / (na - d) };
+    }
+    return null;
+  }
+  /* Punkt auf die Strecke legen: Entfernung entlang der Strecke (m) und Abstand zur Strecke (m).
+     Führt die Strecke zweimal am Punkt vorbei (z. B. Kopfbahnhof), gewinnt die Stelle nahe „near“. */
+  function projectOnTrack(track, lat, lng, near) {
+    const k = Math.PI / 180, cx = Math.cos(lat * k) * k * 6371000, cy = k * 6371000, pts = track.pts, cand = [];
+    let bestOff = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const ax = (pts[i - 1][1] - lng) * cx, ay = (pts[i - 1][0] - lat) * cy, bx = (pts[i][1] - lng) * cx, by = (pts[i][0] - lat) * cy;
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const f = l2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+      const off = Math.hypot(ax + dx * f, ay + dy * f);
+      cand.push({ d: track.cum[i - 1] + (track.cum[i] - track.cum[i - 1]) * f, off });
+      if (off < bestOff) bestOff = off;
+    }
+    if (!cand.length) return null;
+    let best = null;
+    for (const c of cand) {
+      if (c.off > bestOff + 80) continue;
+      if (!best || (near != null ? Math.abs(c.d - near) < Math.abs(best.d - near) : c.off < best.off)) best = c;
+    }
+    return best;
+  }
+  /* Streckenpunkt d → Bezug auf die Halte. Liegt d an einem Halt (≤ 150 m), steht der Zug dort. */
+  function refAtDist(track, stops, d, cat) {
+    let bi = -1, bd = 150;
+    for (let i = 0; i < stops.length; i++) {
+      const x = Math.abs(track.cum[stops[i].ti] - d);
+      if (x <= bd) { bd = x; bi = i; }
+    }
+    if (bi >= 0) return { k: bi, at: 'arr' };
+    for (let i = 0; i < stops.length - 1; i++) {
+      const s = stops[i], n = stops[i + 1], c0 = track.cum[s.ti], c1 = track.cum[n.ti];
+      if (d < c0 || d > c1) continue;
+      const t0 = s.dep ?? s.arr, t1 = n.arr ?? n.dep;
+      if (t0 == null || t1 == null || t1 <= t0) return { k: i, at: 'dep' };
+      const dur = (t1 - t0) / 1000, mp = motionProfile(c1 - c0, dur, cat);
+      let lo = 0, hi = dur;
+      for (let j = 0; j < 40; j++) { const m = (lo + hi) / 2; if (c0 + motionAt(mp, m).s < d) lo = m; else hi = m; }
+      return { k: i, at: 'run', f: hi / dur };
+    }
+    return null;
+  }
+
   function buildStops(itinerary) {
     const stops = [];
     const tsv = s => s ? Date.parse(s) : null;
@@ -878,7 +964,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
   root.GB = { CATS, MODE_CAT, RAIL_MODES, normStations, delayStats, searchRil, nearestRil, nameSim, decodePolyline, dist, prepLine, pointAtDist, precisionFor,
     normSeg, normSegs, segLine, vehiclesAt, vehiclePos, parseName, norm, matchScore, searchTrains,
-    shortName, bxTrain, bxStation, locateStops, trackPos, buildStops, buildTrack,
+    shortName, bxTrain, bxStation, locateStops, trackPos, buildStops, buildTrack, refTime, refAtTime, projectOnTrack, refAtDist,
     motionProfile, motionAt, delayStory, nearbyDelays, dbQuery, GATTUNG, vehicleKind, now: () => Date.now() };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -962,6 +1048,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   const state = { segs: [], updated: 0, tried: 0, error: null, loading: false, bounds: null, z: null };
   const index = { segs: [], at: 0, loading: null };
   let sel = null;       // ausgewählter Zug
+  // Von Hand korrigierte Züge: tripId → { name, cat, T0, ref, hold, how, stops, track }
+  const corr = new Map();
+  for (const c of store.get('corr', []) || []) if (c && c.tripId && c.ref && c.T0 > Date.now() - 4 * 3600e3) corr.set(c.tripId, Object.assign({ stops: null, track: null, hold: 0 }, c));
+  let corrPick = false; // „Auf der Karte antippen“ aktiv
+  let corrMsgAt = 0;    // wann zuletzt „Echtzeit hat aufgeholt“ gemeldet wurde
   let station = null;   // geöffneter Bahnhof
   let backTo = null;    // eine Ebene zurück
   let dirty = true, hits = [], lastCount = 0;
@@ -1049,10 +1140,19 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
   function selPosFallback(t) {
     if (!sel) return null;
+    const c = corr.get(sel.tripId);
+    if (c) { const cp = corrPos(c, t); if (cp) return cp; }
     const tp = sel.track ? GB.trackPos(sel.track, sel.stops, t, sel.cat) : null;
     if (tp) return tp;
     const v = GB.vehiclesAt(index.segs, t).find(v => v.seg.trips.some(tr => tr.id === sel.tripId));
-    return v ? GB.vehiclePos(v, t) : null;
+    return v ? vpos(v, t) : null;
+  }
+  // Gestrichelter Ring um von Hand korrigierte Züge
+  function drawCorrRing(q, r) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(q.x, q.y, r + 4, 0, Math.PI * 2);
+    ctx.setLineDash([3, 2.5]); ctx.lineWidth = 2; ctx.strokeStyle = '#f59e0b'; ctx.stroke();
+    ctx.restore();
   }
 
   function draw() {
@@ -1122,16 +1222,30 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const vehByTrip = new Map();
     if (fr.list.length) for (const v of vs) for (const tr of v.seg.trips) vehByTrip.set(tr.id, v);
     let count = 0, selDrawn = false, selItem = null;
-    const items = [];
-    for (const v of vs) {
+    const items = [], corrSeen = new Set();
+    const consider = (v, pos) => {
       const s = v.seg, isSel = !!sel && s.trips.some(tr => tr.id === sel.tripId), mine = !!tw.active && s.trips.some(tr => tr.id === tw.active.tripId);
-      if (!isSel && !mine && !settings.cats[s.cat]) continue;
-      const pos = GB.vehiclePos(v, t);
-      if (!isSel && !mine && settings.minDelay > 0 && (!pos.rt || minOf(pos.delay) < settings.minDelay)) continue;
+      if (!isSel && !mine && !settings.cats[s.cat]) return;
+      if (!pos) return;
+      if (!isSel && !mine && settings.minDelay > 0 && (!pos.rt || minOf(pos.delay) < settings.minDelay)) return;
       const q = P([pos.lat, pos.lng]);
-      if (!isSel && (q.x < -pad || q.y < -pad || q.x > size.x + pad || q.y > size.y + pad)) continue;
+      if (!isSel && (q.x < -pad || q.y < -pad || q.x > size.x + pad || q.y > size.y + pad)) return;
       const it = { v, pos, q, isSel, mine };
       if (isSel) selItem = it; else items.push(it);
+    };
+    for (const v of vs) {
+      const c = corrFor(v);
+      if (c) { if (corrSeen.has(c.tripId)) continue; corrSeen.add(c.tripId); }
+      consider(v, vpos(v, t));
+    }
+    // Korrigierte Züge, die laut Meldung schon woanders (oder außerhalb der geladenen Daten) wären
+    for (const c of corr.values()) {
+      if (corrSeen.has(c.tripId)) continue;
+      const pos = corrPos(c, t);
+      if (!pos) continue;
+      const v = { seg: { trips: [{ id: c.tripId, name: c.name }], cat: c.cat || 'regio', rt: true, from: { name: pos.from || pos.at || '' }, to: { name: pos.to || pos.at || '' } }, moving: pos.moving, corr: c, lastPos: pos };
+      if (fr.list.length) vehByTrip.set(c.tripId, v);
+      consider(v, pos);
     }
     // Fernzüge zuletzt zeichnen (liegen oben)
     const order = { stadt: 0, sbahn: 1, regio: 2, fern: 3 };
@@ -1140,7 +1254,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       const s = it.v.seg, cat = GB.CATS[s.cat];
       const fill = settings.color === 'delay' ? delayColor(minOf(it.pos.delay), s.rt) : cat.color;
       if (it.mine) drawMine(it.q, cat.r * scale);
-      drawTrain(it.q, it.pos, fill, cat.r * scale, false, showLabels || it.mine ? labelOf(s.trips[0].name) : null, !s.rt);
+      if (it.pos.corr != null) drawCorrRing(it.q, cat.r * scale);
+      drawTrain(it.q, it.pos, fill, cat.r * scale, false, showLabels || it.mine ? labelOf(s.trips[0].name) : null, !s.rt && it.pos.corr == null);
       hits.push({ x: it.q.x, y: it.q.y, v: it.v });
       count++;
     }
@@ -1154,7 +1269,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
         const fill = settings.color === 'delay' ? delayColor(minOf(pos.delay), pos.rt) : cat.color;
         const spl = pos.moving && pos.kmh > 3 && pos.kmh < 360 ? ' · ' + Math.round(pos.kmh) + ' km/h' : '';
         if (selItem && selItem.mine) drawMine(q, cat.r * scale + 1.5);
-        drawTrain(q, pos, fill, cat.r * scale + 1.5, true, labelOf(sel.name) + spl);
+        if (pos.corr != null) drawCorrRing(q, cat.r * scale + 6);
+        drawTrain(q, pos, fill, cat.r * scale + 1.5, true, labelOf(sel.name) + spl + (pos.corr != null ? ' · korrigiert' : ''));
         if (selItem) hits.push({ x: q.x, y: q.y, v: selItem.v });
         selDrawn = true;
         sel.pos = pos;
@@ -1240,7 +1356,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   function selPosAt(t) {
     if (!sel) return null;
     const v = GB.vehiclesAt(state.segs, t).find(x => x.seg.trips.some(tr => tr.id === sel.tripId));
-    return v ? GB.vehiclePos(v, t) : selPosFallback(t);
+    return v ? vpos(v, t) : selPosFallback(t);
   }
   // Folgen: Die Karte gleitet jeweils eine Sekunde lang gleichmäßig dorthin, wo der Zug in einer Sekunde ist.
   // Leaflet verschiebt die Karte dabei flüssig über die Grafikkarte; die Zugebene wird bei jeder Bewegung im selben Bild gezeichnet.
@@ -1393,10 +1509,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   function closeResults() { results.hidden = true; }
 
   function trainRow(r, i) {
-    const s = r.v.seg, c = GB.CATS[s.cat] || GB.CATS.fern, p = GB.vehiclePos(r.v, GB.now());
-    const sub = p.moving ? GB.shortName(s.from.name) + ' → ' + GB.shortName(s.to.name) : 'Hält in ' + GB.shortName(s.to.name);
+    const s = r.v.seg, c = GB.CATS[s.cat] || GB.CATS.fern, p = vpos(r.v, GB.now());
+    const sub = p.corr != null ? (p.moving ? GB.shortName(p.from) + ' → ' + GB.shortName(p.to) : 'Hält in ' + GB.shortName(p.at)) + ' · korrigiert'
+      : p.moving ? GB.shortName(s.from.name) + ' → ' + GB.shortName(s.to.name) : 'Hält in ' + GB.shortName(s.to.name);
     return '<button class="row" role="option" data-t="' + i + '"><span class="badge" style="--c:' + c.color + '">' + esc(r.trip.name) + '</span>' +
-      '<span class="rt"><span class="sub">' + esc(sub) + '</span></span>' + delayPill(p.delay, s.rt) + '</button>';
+      '<span class="rt"><span class="sub">' + esc(sub) + '</span></span>' + delayPill(p.delay, s.rt || p.corr != null) + '</button>';
   }
   const ST_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4"/></svg>';
   function stationRow(m, i) {
@@ -1491,7 +1608,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   function pickTrain(r) {
     qSeq++; // spätere Suchergebnisse (z. B. RIL100-Liste) nicht mehr über den Zug legen
     closeResults(); q.blur();
-    const pos = GB.vehiclePos(r.v, GB.now());
+    const pos = vpos(r.v, GB.now());
     selectTrip(r.trip.id, { name: r.trip.name, cat: r.v.seg.cat, fly: [pos.lat, pos.lng], follow: true });
   }
 
@@ -1527,6 +1644,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
   function openSheet(kind) { sheetKind = kind; sheet.hidden = false; sheet.classList.remove('mini'); if (kind !== 'signal' && sigMark) clearSigMark(); }
   function closeSheet() {
+    if (corrPick) endPick();
     sheet.hidden = true; sheetKind = null; sel = null; station = null; backTo = null; dirty = true;
     sig = null; sigSeq++; clearSigMark(); ci = null; fr.sel = null; stx = null; clearRouteLayer();
     setHash(''); syncWake();
@@ -1550,6 +1668,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (sheetKind === 'station' && station) backTo = { kind: 'station', station };
     else if (!o.keepBack) backTo = null;
     station = null;
+    if (corrPick) endPick();
     sel = { tripId, name: o.name || '', cat: o.cat || 'fern', follow: !!o.follow, trip: null, stops: [], track: null, loading: true, error: null, pos: null };
     openSheet('train'); scrolledFor = null; renderSheet(); dirty = true;
     loadRil().catch(() => {});
@@ -1594,6 +1713,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       s.alerts = al.slice(0, 4);
       s.track = GB.buildTrack(it);
       if (s.track) GB.locateStops(s.track, s.stops);
+      const cr = corr.get(s.tripId);
+      if (cr) { cr.stops = s.stops; cr.track = s.track; cr.name = s.name || cr.name; cr.cat = s.cat || cr.cat; corrUpdate(cr, true); }
       if (s.name) setHash('zug=' + encodeURIComponent(s.name));
     } catch (e) {
       if (sel === s) s.error = e;
@@ -1729,7 +1850,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     // Andere Züge in der Nähe
     const pos = s.pos;
     if (pos && s.rt && state.segs.length) {
-      const vs = GB.vehiclesAt(state.segs, t).map(v => ({ v, pos: GB.vehiclePos(v, t) }));
+      const vs = GB.vehiclesAt(state.segs, t).map(v => ({ v, pos: vpos(v, t) }));
       const nb = GB.nearbyDelays(vs, pos.lat, pos.lng, s.tripId, 20000);
       if (nb.late >= 2 && nb.late / nb.n >= 0.4) items.push({ ic: '◎', h: 'Auch <b>' + nb.late + ' von ' + nb.n + ' Zügen</b> im Umkreis von 20 km sind verspätet (Ø +' + nb.avg + ' Min)' });
     }
@@ -1816,7 +1937,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   }
 
   function trainHead() {
-    const s = sel, cat = GB.CATS[s.cat] || GB.CATS.fern, t = GB.now();
+    const s = sel, cat = GB.CATS[s.cat] || GB.CATS.fern, t = GB.now(), tq = selTau(t), cr = corr.get(s.tripId);
     const pos = s.pos || selPosFallback(t);
     const fav = favs.some(f => f.type !== 'st' && f.name === s.name);
     const bx = GB.bxTrain(s.name);
@@ -1832,11 +1953,12 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       (sp.kmh > 0 ? '<i class="gauge"><i id="liveG" style="width:' + sp.pct.toFixed(1) + '%"></i></i><small>geschätzt</small>' : '') + '</span>');
     if (pos && pos.moving && pos.avg > 5 && pos.avg < 400) facts.push('Ø <b>' + Math.round(pos.avg) + ' km/h</b> bis ' + esc(GB.shortName(pos.to)));
     if (s.stops.length) {
-      const ss = stopStatus(s.stops, t), rest = s.stops.length - ss.idx - (ss.at != null ? 1 : 0);
+      const ss = stopStatus(s.stops, tq), rest = s.stops.length - ss.idx - (ss.at != null ? 1 : 0);
       if (ss.idx < s.stops.length && rest > 0) facts.push('noch <b>' + rest + '</b> ' + (rest === 1 ? 'Halt' : 'Halte'));
     }
     let status = '';
-    if (s.stops.length) status = stopStatus(s.stops, t).text;
+    if (cr && pos && !pos.moving && pos.at) status = 'Steht in ' + GB.shortName(pos.at);
+    else if (s.stops.length) status = stopStatus(s.stops, tq).text;
     else if (pos) status = pos.moving ? 'Zwischen ' + GB.shortName(pos.from) + ' und ' + GB.shortName(pos.to) : 'Hält in ' + GB.shortName(pos.at);
     const delay = pos ? delayPill(pos.delay, pos.rt) : '';
     return (backTo && backTo.kind === 'station' ? '<button class="back" id="shBack">← ' + esc(GB.shortName(backTo.station.name)) + '</button>' : '') +
@@ -1846,7 +1968,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       '<div class="ttl"><b>' + (s.headsign ? '→ ' + esc(GB.shortName(s.headsign)) : (s.loading ? 'Lade Zuglauf …' : '')) + '</b>' +
       (s.origin ? '<small>' + esc(GB.shortName(s.origin)) + ' → ' + esc(GB.shortName(s.dest)) + (s.agency ? ' · ' + esc(s.agency) : '') + '</small>' : '') + '</div>' +
       '<button class="x" id="shClose" aria-label="Schließen">×</button></div>' +
-      '<div class="stat">' + delay + '<span>' + esc(status) + (s.trip && !s.rt ? ' · nur Fahrplan' : '') + '</span></div>' +
+      '<div class="stat">' + delay + '<span>' + esc(status) + (s.trip && !s.rt && !cr ? ' · nur Fahrplan' : '') + '</span></div>' +
+      (cr ? '<div class="corrbar"><span>' + PEN_ICON.replace(/18/g, '14') + ' Von dir korrigiert: <b>' + esc(lagTxt(corrLag(s.tripId, t))) + '</b></span><button id="cUndo">Zurücksetzen</button></div>' : '') +
       (facts.length ? '<div class="facts">' + facts.map(f => '<span>' + f + '</span>').join('') + '</div>' : '') +
       (s.stops.length ? lageSummary(s, t) : '') +
       '<div class="acts">' +
@@ -1854,6 +1977,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       '<button class="act" id="aFav" aria-pressed="' + fav + '">' + (fav ? '★ Gemerkt' : '☆ Merken') + '</button>' +
       '<button class="act" id="aShare">Teilen</button>' +
       (tw.on ? (twIsMine(s.tripId) ? '<button class="act twon" id="aTwMine">✓ Eingecheckt</button>' : '<button class="act twa" id="aTw">Einchecken</button>') : '') +
+      '<button class="act" id="aCorr" aria-pressed="' + !!cr + '">' + PEN_ICON.replace(/18/g, '16') + 'Korrigieren</button>' +
       '<button class="act" id="aWk" aria-pressed="' + !!(wk && wk.tripId === s.tripId) + '">' + BELL.replace('width="22" height="22"', 'width="16" height="16"') + (wk && wk.tripId === s.tripId ? esc(GB.shortName(wk.stopName)) : 'Wecker') + '</button>' +
       (bx ? '<a class="act ext" href="' + esc(bx) + '" target="_blank" rel="noopener">bahn.expert</a>' : '') +
       '</div>';
@@ -1863,7 +1987,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const s = sel;
     if (s.loading && !s.stops.length) return '<div class="empty"><span class="spin"></span>Zuglauf wird geladen …</div>';
     if (s.error && !s.stops.length) return '<div class="empty">Zuglauf konnte nicht geladen werden. Die Position auf der Karte bleibt sichtbar.</div>';
-    const t = GB.now(), st = stopStatus(s.stops, t), col = (GB.CATS[s.cat] || GB.CATS.fern).color;
+    const t = GB.now(), tq = selTau(t), st = stopStatus(s.stops, tq), col = (GB.CATS[s.cat] || GB.CATS.fern).color;
     const cx = s.stops.filter(p => p.cancelled).length;
     let h = s.cancelled || (cx && cx === s.stops.length) ? '<div class="alert">Dieser Zug fällt aus.</div>'
       : cx ? '<div class="alert">' + cx + (cx === 1 ? ' Halt entfällt' : ' Halte entfallen') + ' – siehe unten.</div>' : '';
@@ -1873,7 +1997,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     h += '<h4 class="sec">Halte</h4><ol class="stops" style="--c:' + col + '">';
     s.stops.forEach((p, i) => {
       if (st.between && i === st.idx) h += '<li class="here">Zug ist hier</li>';
-      const past = (p.dep ?? p.arr) <= t && !(st.at === i);
+      const past = (p.dep ?? p.arr) <= tq && !(st.at === i);
       const cls = 'stop' + (past ? ' past' : '') + (i === st.idx ? ' next' : '') + (p.cancelled ? ' cxl' : '');
       h += '<li class="' + cls + '"><span class="tl"></span>' +
         '<button class="nm" data-stop="' + i + '">' + esc(GB.shortName(p.name)) + ((p.ril === undefined && ril.list ? (p.ril = rilOf(p.lat, p.lon, p.name)) : p.ril) ? '<span class="ril">' + esc(p.ril[0]) + '</span>' : '') + '</button>' +
@@ -1920,6 +2044,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     }).join('');
   }
 
+  const PEN_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   const CI_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9"/></svg>';
   const LIST_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>';
   let listSort = 'delay', listItems = [];
@@ -1958,6 +2083,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     else if (sheetKind === 'signal' && sig) { sHead.innerHTML = sigHead(); sBody.innerHTML = sigBody(); }
     else if (sheetKind === 'checkin' && ci) { if (ci.drawn === ci.ver) return; ci.drawn = ci.ver; sHead.innerHTML = ciHead(); sBody.innerHTML = ciBody(); }
     else if (sheetKind === 'wecker' && sel) { sHead.innerHTML = wkHead(); sBody.innerHTML = wkBody(); }
+    else if (sheetKind === 'corr' && sel) { sHead.innerHTML = corrHead(); sBody.innerHTML = corrBody(); }
     else if (sheetKind === 'friend' && fr.sel) { sHead.innerHTML = friendHead(); sBody.innerHTML = friendBody(); }
     else if (sheetKind === 'stats' && stx) { sHead.innerHTML = statsHead(); sBody.innerHTML = statsBody(); }
     else if (sheetKind === 'route') { if (rt.drawn === rt.ver) return; rt.drawn = rt.ver; sHead.innerHTML = routeHead(); sBody.innerHTML = routeBody(); renderRouteSug(); }
@@ -1994,6 +2120,17 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (b.id === 'aTw' && sel) return tw.me ? openCheckin() : twLogin();
     if (b.id === 'aTwMine' && sel) return openCheckin({ edit: true });
     if (b.id === 'aWk' && sel) return openWeckerSheet();
+    if (b.id === 'aCorr' && sel) return openCorrSheet();
+    if (b.id === 'cUndo' && sel) { dropCorr(corr.get(sel.tripId), 'Korrektur entfernt – wieder wie gemeldet'); return; }
+    if (sheetKind === 'corr' && sel) {
+      if (b.id === 'cDel') { dropCorr(corr.get(sel.tripId), 'Korrektur entfernt – wieder wie gemeldet'); return; }
+      if (b.id === 'cMe') return corrHere();
+      if (b.id === 'cMap') return startPick();
+      if (b.id === 'cBack') return nudgeCorr(sel, 60e3);
+      if (b.id === 'cFwd') return nudgeCorr(sel, -60e3);
+      if (b.dataset.cs != null) { const k = +b.dataset.cs; return applyCorr(sel, { k, at: 'arr' }, standHold(sel, k), 'halt'); }
+      if (b.dataset.cd != null) return applyCorr(sel, { k: +b.dataset.cd, at: 'dep' }, 0, 'halt');
+    }
     if (b.id === 'aBoard' && station) return openBoard(station);
     if (b.id === 'aRoute' && station) return openRoute({ to: { name: station.name, id: station.stopId }, keep: true, search: !!rt.from });
     if (sheetKind === 'friend' && fr.sel && b.id === 'frTrain') { const f = fr.sel; return selectTrip(f.status.tripId, { name: f.status.lineName, flyAfter: true }); }
@@ -2162,7 +2299,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     $('#legend').innerHTML = settings.color === 'delay'
       ? [['#16a34a', 'pünktlich'], ['#eab308', 'bis +5'], ['#f97316', 'bis +15'], ['#dc2626', 'über +15'], ['#8c96a3', 'ohne Echtzeit']].map(([c, l]) => '<span><i style="--c:' + c + '"></i>' + l + '</span>').join('')
       : Object.keys(GB.CATS).map(k => '<span><i style="--c:' + GB.CATS[k].color + '"></i>' + GB.CATS[k].label + '</span>').join('') + '<span>Pfeil = Fahrtrichtung · Quadrat = Bahnhof</span>' +
-        '<span><i style="--c:' + GB.CATS.regio.color + ';opacity:.45"></i>blass = ohne Echtzeit, nur Fahrplan</span>';
+        '<span><i style="--c:' + GB.CATS.regio.color + ';opacity:.45"></i>blass = ohne Echtzeit, nur Fahrplan</span>' +
+        '<span><i style="--c:transparent;border:2px dashed #f59e0b;box-sizing:border-box"></i>gestrichelter Ring = von dir korrigiert</span>';
   }
   layers.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -2869,7 +3007,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       try { p = findWkStop(GB.buildStops(await getJSON(API + '/v6/trip?tripId=' + encodeURIComponent(w.tripId)))); } catch (e) { /* später */ }
     }
     if (wk !== w) return;
-    if (p) { w.arr = p.arr ?? p.sarr ?? w.arr; w.track = p.track || w.track; store.set('wecker', w); }
+    if (p) { const base = p.arr ?? p.sarr; if (base != null) w.arr = base + corrLag(w.tripId, now); w.track = p.track || w.track; store.set('wecker', w); }
     if (w.arr < now - 15 * 60e3) { clearWecker(false); return; }
     if (!w.fired && now >= w.arr - w.lead * 60e3) fireWecker(false);
     renderWkChip();
@@ -2992,6 +3130,181 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     return h + '<p class="hint">' + hint + '</p>';
   }
   function openWeckerSheet() { backTo = { kind: 'train', sel }; openSheet('wecker'); renderSheet(); sBody.scrollTop = 0; }
+
+  /* ---------- Position von Hand korrigieren ----------
+     Hängen Echtzeit oder Fahrplan hinterher, sagst du der App, wo der Zug wirklich ist: an deinem Standort,
+     an einer Stelle der Strecke, an einem Halt oder ein paar Minuten weiter vorn/hinten. Die Karte rechnet
+     dann von dort aus weiter. Holt die Echtzeit auf, verschwindet die Korrektur von selbst. */
+  function saveCorr() {
+    store.set('corr', [...corr.values()].map(c => ({ tripId: c.tripId, name: c.name, cat: c.cat, T0: c.T0, ref: c.ref, hold: c.hold, how: c.how })));
+  }
+  function corrTau(c, t) {
+    if (!c.stops || !c.stops.length) return null;
+    const a = GB.refTime(c.stops, c.ref);
+    return a == null || !Number.isFinite(a) ? null : a + Math.max(0, t - c.T0 - (c.hold || 0));
+  }
+  function corrPos(c, t) {
+    const tau = corrTau(c, t);
+    if (tau == null) return null;
+    let p = c.track ? GB.trackPos(c.track, c.stops, tau, c.cat) : null;
+    if (!p) { const v = GB.vehiclesAt(state.segs, tau).find(x => x.seg.trips.some(tr => tr.id === c.tripId)); if (v) p = GB.vehiclePos(v, tau); }
+    return p ? Object.assign({}, p, { delay: p.delay + (t - tau), corr: t - tau, rt: true }) : null;
+  }
+  function corrFor(v) {
+    if (!corr.size) return null;
+    for (const tr of v.seg.trips) { const c = corr.get(tr.id); if (c) return c; }
+    return null;
+  }
+  // Position eines Fahrzeugs – mit Korrektur, falls es eine gibt
+  function vpos(v, t) {
+    const c = v.corr || corrFor(v);
+    if (c) {
+      const p = corrPos(c, t);
+      if (p) { if (v.corr) v.lastPos = p; return p; }
+      if (v.corr) return v.lastPos;
+    }
+    return GB.vehiclePos(v, t);
+  }
+  // Fahrplan-Zeitpunkt, an dem der gewählte Zug gerade „ist“ (mit Korrektur)
+  function selTau(t) {
+    const c = sel && corr.get(sel.tripId), tau = c ? corrTau(c, t) : null;
+    return tau == null ? t : tau;
+  }
+  function corrLag(tripId, t) { const c = corr.get(tripId), tau = c ? corrTau(c, t) : null; return tau == null ? 0 : t - tau; }
+  function lagTxt(ms) {
+    const m = Math.round(ms / 60e3);
+    if (m === 0) return ms >= 0 ? 'knapp hinter der Meldung' : 'knapp vor der Meldung';
+    return m > 0 ? m + ' Min später als gemeldet' : -m + ' Min früher als gemeldet';
+  }
+  function standHold(s, k) {
+    const p = s.stops[k], dw = p && p.arr != null && p.dep != null ? p.dep - p.arr : 0;
+    return Math.max(0, 60e3 - dw);   // „steht hier“: mindestens eine Minute stehen lassen
+  }
+  function setCorr(s, ref, hold, how) {
+    ref.id = s.stops[ref.k] ? s.stops[ref.k].stopId : null;
+    const c = { tripId: s.tripId, name: s.name, cat: s.cat, T0: GB.now(), ref, hold: hold || 0, how, stops: s.stops, track: s.track };
+    corr.set(s.tripId, c); saveCorr(); dirty = true;
+    return c;
+  }
+  function dropCorr(c, msg) {
+    if (!c || corr.get(c.tripId) !== c) return;
+    corr.delete(c.tripId); saveCorr(); dirty = true;
+    if (msg) { toast(msg, 4500); corrMsgAt = Date.now(); }
+    if (sel && sel.tripId === c.tripId && (sheetKind === 'train' || sheetKind === 'corr')) { drawNow(); renderSheet(); }
+  }
+  // Nach neuen Zuglaufdaten: Bezug neu zuordnen, beendete oder von der Echtzeit eingeholte Korrekturen entfernen
+  function corrUpdate(c, fresh) {
+    if (!c.stops || !c.stops.length) return;
+    if (c.ref.id) { const k = c.stops.findIndex(p => p.stopId === c.ref.id); if (k >= 0) c.ref.k = k; }
+    const now = GB.now(), tau = corrTau(c, now), last = c.stops[c.stops.length - 1], end = last && (last.arr ?? last.dep);
+    if (now - c.T0 > 4 * 3600e3 || (end != null && tau != null && tau > end + 5 * 60e3)) return dropCorr(c, null);
+    if (fresh && tau != null && now - c.T0 > (c.hold || 0) + 20e3 && Math.abs(now - tau) < 50e3 + (c.hold || 0))
+      dropCorr(c, labelOf(c.name) + ': Die Echtzeit hat aufgeholt, deine Korrektur ist nicht mehr nötig.');
+  }
+  // Korrigierte Züge, die gerade nicht geöffnet sind, im Hintergrund mit neuen Daten versorgen
+  async function corrFetch(c) {
+    if (c.busy) return;
+    c.busy = true;
+    try {
+      const it = await getJSON(API + '/v6/trip?tripId=' + encodeURIComponent(c.tripId));
+      if (corr.get(c.tripId) !== c) return;
+      c.stops = GB.buildStops(it); c.track = GB.buildTrack(it);
+      if (c.track) GB.locateStops(c.track, c.stops);
+      corrUpdate(c, true); dirty = true;
+    } catch (e) { /* beim nächsten Abruf wieder */ } finally { c.busy = false; }
+  }
+  function corrFetchAll() { for (const c of corr.values()) if (!(sel && sel.tripId === c.tripId)) corrFetch(c); }
+
+  function applyCorr(s, ref, hold, how) {
+    const before = corr.get(s.tripId);
+    setCorr(s, ref, hold, how);
+    const lag = corrLag(s.tripId, GB.now());
+    if (Math.abs(lag) > 3 * 3600e3) {
+      if (before) corr.set(s.tripId, before); else corr.delete(s.tripId);
+      saveCorr(); toast('Das passt zeitlich nicht zu diesem Zug'); return;
+    }
+    toast(labelOf(s.name) + ' korrigiert: ' + lagTxt(lag) + '. Die Karte rechnet ab jetzt von hier weiter.', 4200);
+    backTo = null; openSheet('train'); drawNow(); renderSheet();
+  }
+  // Ort (Standort oder angetippte Stelle) → Korrektur. Gibt bei Erfolg null zurück, sonst den Grund.
+  function corrAt(lat, lng, how, maxOff) {
+    const s = sel;
+    if (!s || !s.track || !s.stops.length) return 'Der Zuglauf ist noch nicht geladen – bitte kurz warten.';
+    const cur = s.pos ? GB.projectOnTrack(s.track, s.pos.lat, s.pos.lng, null) : null;
+    const pr = GB.projectOnTrack(s.track, lat, lng, cur ? cur.d : null);
+    if (!pr) return 'Für diesen Zug gibt es keinen Streckenverlauf.';
+    if (pr.off > maxOff) {
+      const m = pr.off < 1000 ? Math.round(pr.off / 10) * 10 + ' m' : (pr.off / 1000).toFixed(1).replace('.', ',') + ' km';
+      return how === 'standort' ? 'Du bist ' + m + ' von der Strecke dieses Zuges entfernt. Nimm lieber „Auf der Karte zeigen“.' : 'Bitte direkt auf die farbige Strecke des Zuges tippen.';
+    }
+    const ref = GB.refAtDist(s.track, s.stops, pr.d, s.cat);
+    if (!ref) return 'Diese Stelle liegt nicht auf dem Weg dieses Zuges.';
+    applyCorr(s, ref, ref.at === 'arr' ? standHold(s, ref.k) : 0, how);
+    return null;
+  }
+  function corrHere() {
+    if (!navigator.geolocation) return toast('Standort wird von diesem Browser nicht unterstützt');
+    toast('Standort wird ermittelt …', 3000);
+    const s0 = sel;
+    navigator.geolocation.getCurrentPosition(p => {
+      if (!sel || sel !== s0) return;
+      const ll = [p.coords.latitude, p.coords.longitude];
+      if (!me) me = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2.5, fillColor: '#2563eb', fillOpacity: 1 }).addTo(map);
+      else me.setLatLng(ll);
+      const err = corrAt(ll[0], ll[1], 'standort', Math.min(1500, Math.max(250, (p.coords.accuracy || 50) * 1.5)));
+      if (err) toast(err, 5500);
+    }, () => toast('Standort nicht freigegeben'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 });
+  }
+  // ms > 0: Zug ist weiter hinten (später), ms < 0: weiter vorn
+  function nudgeCorr(s, ms) {
+    if (!s.stops.length) return toast('Der Zuglauf ist noch nicht geladen – bitte kurz warten.');
+    const now = GB.now(), ref = GB.refAtTime(s.stops, selTau(now) - ms);
+    if (!ref) return toast('Weiter geht es nicht – das wäre außerhalb der Fahrt dieses Zuges.');
+    setCorr(s, ref, 0, 'minuten');
+    const lag = corrLag(s.tripId, now);
+    if (Math.abs(lag) < 15e3) { dropCorr(corr.get(s.tripId), null); toast('Wieder wie gemeldet', 1800); }
+    else toast(labelOf(s.name) + ': ' + lagTxt(lag), 1800);
+    drawNow(); renderSheet();
+  }
+  function startPick() {
+    if (!sel || !sel.track) return toast('Der Zuglauf ist noch nicht geladen – bitte kurz warten.');
+    corrPick = true; $('#pickBar').hidden = false;
+    backTo = null; openSheet('train'); renderSheet(); sheet.classList.add('mini');
+    if (sel.follow) { sel.follow = false; syncWake(); }
+    const p = sel.pos;
+    if (p) flyTo([p.lat, p.lng], Math.max(map.getZoom(), 13), 0.8);
+  }
+  function endPick() { corrPick = false; $('#pickBar').hidden = true; }
+  $('#pickX').addEventListener('click', () => { endPick(); sheet.classList.remove('mini'); });
+  function openCorrSheet() { endPick(); backTo = { kind: 'train', sel }; openSheet('corr'); renderSheet(); sBody.scrollTop = 0; }
+
+  function corrHead() {
+    const s = sel, c = corr.get(s.tripId);
+    return '<button class="back" id="shBack">← ' + esc(s.name || 'Zug') + '</button>' +
+      '<div class="ttl-row"><span class="badge st">' + PEN_ICON + '</span><div class="ttl"><b>Position korrigieren</b><small>Wo ist der Zug gerade wirklich?</small></div>' +
+      '<button class="x" id="shClose" aria-label="Schließen">×</button></div>' +
+      (c ? '<div class="corrbar"><span>Jetzt: <b>' + esc(lagTxt(corrLag(s.tripId, GB.now()))) + '</b></span><button id="cDel">Korrektur entfernen</button></div>' : '');
+  }
+  function corrBody() {
+    const s = sel;
+    if (!s.stops.length) return '<div class="empty">' + (s.loading ? '<span class="spin"></span>Zuglauf wird geladen …' : 'Ohne Zuglauf lässt sich die Position nicht korrigieren.') + '</div>';
+    const now = GB.now(), tq = selTau(now), st = stopStatus(s.stops, tq);
+    let h = '<button class="cbig" id="cMe"><span class="ic">📍</span><span>Fährt gerade an mir vorbei<small>Nutzt deinen Standort. Du musst an der Strecke stehen.</small></span></button>' +
+      '<button class="cbig" id="cMap"' + (s.track ? '' : ' disabled') + '><span class="ic">👆</span><span>Auf der Karte zeigen<small>Tippe auf die Strecke, wo der Zug gerade ist.</small></span></button>' +
+      '<h4 class="sec">Ein bisschen verschieben</h4><div class="cfine">' +
+      '<button class="act" id="cBack">◀ 1 Min zurück</button><button class="act" id="cFwd">1 Min weiter ▶</button></div>' +
+      '<p class="hint">„Zurück“, wenn der Zug noch nicht so weit ist wie auf der Karte.</p>' +
+      '<h4 class="sec">Am Bahnhof</h4>';
+    const from = Math.max(0, Math.min(st.idx, s.stops.length - 1) - 2), to = Math.min(s.stops.length, from + 6);
+    for (let i = from; i < to; i++) {
+      const p = s.stops[i], last = i === s.stops.length - 1;
+      h += '<div class="cstop' + (i === st.at || (st.between && i === st.idx) ? ' now' : '') + '"><span class="tm">' + fmt(p.sdep ?? p.sarr ?? p.dep ?? p.arr) + '</span>' +
+        '<span class="nm">' + esc(GB.shortName(p.name)) + '</span>' +
+        '<button class="act" data-cs="' + i + '">steht da</button>' +
+        (last ? '<span></span>' : '<button class="act" data-cd="' + i + '">fährt ab</button>') + '</div>';
+    }
+    return h + '<p class="hint">Die Korrektur gilt nur auf diesem Gerät. Sobald die Echtzeit aufholt, verschwindet sie von selbst. Korrigierte Züge haben auf der Karte einen gestrichelten Ring.</p>';
+  }
 
   /* ---------- Anschlüsse am Ziel ---------- */
   const conn = { key: '', at: 0, list: null, loading: false, err: false };
@@ -3149,7 +3462,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
       const id = f.status.tripId;
       let pos = null;
       const v = vehByTrip.get(id);
-      if (v) pos = GB.vehiclePos(v, t);
+      if (v) pos = vpos(v, t);
       else { const tr = fr.trips.get(id); if (tr && tr.track) pos = GB.trackPos(tr.track, tr.stops, t, tr.cat); }
       if (!pos) continue;
       f.pos = pos;
@@ -3695,6 +4008,12 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 
   /* ---------- Karten-Ereignisse ---------- */
   map.on('click', e => {
+    if (corrPick && sel && e.latlng) {
+      const c = map.getSize().divideBy(2), mpp = map.distance(map.containerPointToLatLng(c), map.containerPointToLatLng(c.add([1, 0])));
+      const err = corrAt(e.latlng.lat, e.latlng.lng, 'karte', Math.max(40, 36 * mpp));
+      if (err) toast(err, 3500); else { endPick(); sheet.classList.remove('mini'); }
+      return;
+    }
     if (!layers.hidden) { closeLayers(); return; }
     if (!results.hidden) { closeResults(); q.blur(); return; }
     const p = e.containerPoint;
@@ -3752,6 +4071,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     const jobs = [];
     if (sel && !sel.loading) jobs.push(loadTrip(sel));
     if (station && !station.loading) jobs.push(loadStation(station));
+    if (corr.size) corrFetchAll();
     return jobs;
   }
   // Zurück in der App (z. B. aus der Hosentasche): sofort alles neu holen
@@ -3774,6 +4094,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     if (now - detailAt >= iv - 2500) reloadDetails();
   }, 5000);
 
+  if (corr.size) corrFetchAll();   // gespeicherte Korrekturen nach dem Start mit Zuglauf versorgen
+
   const btnRefresh = $('#btnRefresh');
   const fmtSec = ms => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   let manualBusy = false, doneT = null;
@@ -3795,7 +4117,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
     manualBusy = false;
     if (state.error || state.updated < t0) { toast('Transitous antwortet gerade nicht – bitte gleich nochmal versuchen'); renderStatus(); return; }
     drawNow(); renderStatus(); renderHead();
-    let msg ='Aktualisiert · ' + lastCount + (lastCount === 1 ? ' Zug' : ' Züge') + ' · Stand ' + fmtSec(state.updated);
+    if (corrMsgAt >= t0) return;   // Meldung „Echtzeit hat aufgeholt“ nicht überdecken
+    let msg = 'Aktualisiert · ' + lastCount + (lastCount === 1 ? ' Zug' : ' Züge') + ' · Stand ' + fmtSec(state.updated);
     if (selBefore && sel === selBefore.s && sel.pos && sel.pos.rt) {
       const now = minOf(sel.pos.delay), name = labelOf(sel.name);
       if (now !== selBefore.min) msg = name + ': jetzt ' + (now <= 0 ? 'pünktlich' : '+' + now) + ' statt ' + (selBefore.min <= 0 ? 'pünktlich' : '+' + selBefore.min) + ' · Stand ' + fmtSec(state.updated);
